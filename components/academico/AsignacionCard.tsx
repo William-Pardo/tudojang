@@ -38,15 +38,15 @@ const AsignacionCard: React.FC<AsignacionCardProps> = ({ asignacion, estado, onA
   const progreso = asignacion.porcentajeProgreso ?? visual.progreso;
 
   return (
-    <article className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/10 rounded-[2rem] p-6 shadow-sm hover:shadow-xl transition-all">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-tkd-blue/10 text-tkd-blue flex items-center justify-center">
+    <article className="min-w-0 bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/10 rounded-[2rem] p-4 sm:p-6 shadow-sm hover:shadow-xl transition-all">
+      <div className="flex flex-wrap sm:flex-nowrap items-start justify-between gap-3 sm:gap-4">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 shrink-0 rounded-2xl bg-tkd-blue/10 text-tkd-blue flex items-center justify-center">
             {asignacion.uso === 'evaluacion' ? <IconoCertificado className="w-6 h-6" /> : <IconoAgenda className="w-6 h-6" />}
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <p className="text-[10px] font-black uppercase tracking-[0.22em] text-tkd-red">{asignacion.uso}</p>
-            <h3 className="text-lg font-black text-tkd-dark dark:text-white uppercase leading-tight">{asignacion.titulo}</h3>
+            <h3 className="text-base sm:text-lg font-black text-tkd-dark dark:text-white uppercase leading-tight break-words">{asignacion.titulo}</h3>
           </div>
         </div>
         <span className={`shrink-0 border px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${visual.clase}`}>

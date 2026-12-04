@@ -946,13 +946,13 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
 
 
   return (
-    <section className={embedded ? 'grid gap-5 xl:contents' : 'p-6 sm:p-10 space-y-8'}>
+    <section className={embedded ? 'grid min-w-0 gap-5 xl:contents' : 'min-w-0 px-3.5 py-4 sm:p-10 space-y-6 sm:space-y-8'}>
       {!embedded && (
-      <header>
+      <header className="min-w-0">
         <p className="text-[10px] font-black uppercase tracking-[0.3em] text-tkd-red">
           Paso 1
         </p>
-        <h1 className="text-3xl font-black uppercase text-tkd-dark dark:text-white">
+        <h1 className="text-2xl sm:text-3xl font-black uppercase text-tkd-dark dark:text-white break-words">
           Conectar Drive
         </h1>
         <p className="mt-2 text-sm font-bold text-gray-400">
@@ -961,13 +961,13 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
       </header>
       )}
 
-      <article className="rounded-[2rem] border border-gray-100 dark:border-white/10 bg-white dark:bg-gray-900 p-5">
-        <div className={embedded ? 'grid gap-5' : 'grid gap-5 xl:grid-cols-[0.9fr_1.1fr_auto] xl:items-center'}>
-          <div>
+      <article className="min-w-0 overflow-hidden rounded-[2rem] border border-gray-100 dark:border-white/10 bg-white dark:bg-gray-900 p-4 sm:p-5">
+        <div className={embedded ? 'grid min-w-0 gap-4 sm:gap-5' : 'grid min-w-0 gap-5 xl:grid-cols-[0.9fr_1.1fr_auto] xl:items-center'}>
+          <div className="min-w-0">
             <p className="text-[10px] font-black uppercase tracking-widest text-tkd-red">
               1. Conectar Drive
             </p>
-            <h2 className="mt-2 text-2xl font-black uppercase text-tkd-dark dark:text-white">
+            <h2 className="mt-2 text-xl sm:text-2xl font-black uppercase text-tkd-dark dark:text-white break-words">
               Drive institucional
             </h2>
             <p className="mt-3 text-sm font-bold text-gray-500">
@@ -983,7 +983,7 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
             </p>
           </div>
 
-          <div className="rounded-[1.5rem] border border-dashed border-blue-100 bg-blue-50/60 p-5 dark:border-blue-400/20 dark:bg-blue-400/10">
+          <div className="min-w-0 rounded-[1.5rem] border border-dashed border-blue-100 bg-blue-50/60 p-4 sm:p-5 dark:border-blue-400/20 dark:bg-blue-400/10">
             <p className="text-[10px] font-black uppercase tracking-widest text-tkd-blue">
               Carpeta activa
             </p>
@@ -995,12 +995,12 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row xl:flex-col">
+          <div className="flex min-w-0 flex-col gap-2.5 sm:gap-3 sm:flex-row xl:flex-col">
             <button
               type="button"
               onClick={ejecutarAccionPrincipalDrive}
               disabled={conectandoDrive || desconectandoDrive}
-              className={`rounded-2xl px-5 py-3 text-[10px] font-black uppercase tracking-widest disabled:opacity-50 ${
+              className={`w-full sm:w-auto rounded-2xl px-4 sm:px-5 py-3 text-center text-[10px] font-black uppercase tracking-widest disabled:opacity-50 ${
                 driveConectado
                   ? 'border border-tkd-red text-tkd-red bg-white dark:bg-transparent'
                   : 'bg-tkd-blue text-white'
@@ -1017,7 +1017,7 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
                 disabled={selectorCargando}
                 aria-label={folderId ? 'Cambiar carpeta de Drive' : 'Seleccionar carpeta de Drive'}
                 title={folderId ? 'Cambiar carpeta de Drive' : 'Seleccionar carpeta de Drive'}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-blue-100 bg-blue-50 px-5 py-3 text-[10px] font-black uppercase tracking-widest text-tkd-blue disabled:opacity-50"
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-2xl border border-blue-100 bg-blue-50 px-4 sm:px-5 py-3 text-[10px] font-black uppercase tracking-widest text-tkd-blue disabled:opacity-50"
               >
                 <span className={claseIconoDocumentoCentroEstudios}>
                   <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -1030,11 +1030,11 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
           </div>
         </div>
         {driveConectado && selectorCarpetasAbierto && (
-          <div className="mt-5 rounded-[1.5rem] border border-blue-100 bg-white p-4 shadow-sm dark:border-blue-400/20 dark:bg-gray-950/40">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
+          <div className="mt-4 sm:mt-5 min-w-0 rounded-[1.5rem] border border-blue-100 bg-white p-3.5 sm:p-4 shadow-sm dark:border-blue-400/20 dark:bg-gray-950/40">
+            <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
                 <p className="text-[10px] font-black uppercase tracking-widest text-tkd-blue">Seleccionar carpeta Drive</p>
-                <h3 className="mt-1 text-base font-black text-tkd-dark dark:text-white">{selectorFolderName}</h3>
+                <h3 className="mt-1 text-base font-black text-tkd-dark dark:text-white break-words">{selectorFolderName}</h3>
                 <p className="mt-1 text-xs font-normal text-gray-500">
                   Elige la carpeta institucional que contiene los materiales. La biblioteca ya indexada se conserva.
                 </p>
@@ -1069,7 +1069,7 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
               </div>
             </div>
 
-            <div className="mt-4 grid gap-2">
+            <div className="mt-4 grid min-w-0 gap-2">
               {selectorCargando && (
                 <div className="rounded-2xl border border-dashed border-blue-100 bg-blue-50 p-4 text-sm font-bold text-tkd-blue">
                   Cargando carpetas de Drive...
@@ -1085,20 +1085,20 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
                   key={carpeta.id}
                   type="button"
                   onClick={() => abrirSubcarpetaSelector(carpeta.id, carpeta.nombre)}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-gray-100 bg-gray-50 p-3 text-left hover:border-blue-100 hover:bg-blue-50 dark:border-white/10 dark:bg-white/5"
+                  className="flex w-full min-w-0 items-center justify-between gap-2.5 sm:gap-3 rounded-2xl border border-gray-100 bg-gray-50 p-3 text-left hover:border-blue-100 hover:bg-blue-50 dark:border-white/10 dark:bg-white/5"
                 >
-                  <span className="flex min-w-0 items-center gap-3">
+                  <span className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
                     <span className={claseIconoDocumentoCentroEstudios}>
                       <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
                       </svg>
                     </span>
-                    <span className="min-w-0">
+                    <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-tkd-dark dark:text-white">{carpeta.nombre}</span>
                       <span className="block text-[11px] font-normal text-gray-400">Carpeta Drive</span>
                     </span>
                   </span>
-                  <span className="text-[10px] font-black uppercase tracking-widest text-tkd-blue">Abrir</span>
+                  <span className="shrink-0 text-[10px] font-black uppercase tracking-widest text-tkd-blue">Abrir</span>
                 </button>
               ))}
             </div>
@@ -1106,28 +1106,28 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
         )}
       </article>
 
-      <div className="flex flex-col gap-5">
-        <article className="rounded-[2rem] border border-gray-100 dark:border-white/10 bg-white dark:bg-gray-900 p-5 space-y-5">
+      <div className="flex min-w-0 flex-col gap-5">
+        <article className="min-w-0 overflow-hidden rounded-[2rem] border border-gray-100 dark:border-white/10 bg-white dark:bg-gray-900 p-4 sm:p-5 space-y-4 sm:space-y-5">
           {error && (
             <div className="rounded-2xl bg-red-50 text-red-700 p-4 text-sm font-bold">
               {error}
             </div>
           )}
-          <div>
+          <div className="min-w-0">
             <p className="text-[10px] font-black uppercase tracking-widest text-tkd-red">
               2. Archivos detectados
             </p>
-          <h2 className="mt-2 text-2xl font-black uppercase text-tkd-dark dark:text-white">
+          <h2 className="mt-2 text-xl sm:text-2xl font-black uppercase text-tkd-dark dark:text-white break-words">
               Recursos detectados
             </h2>
             {driveConectado && (
-              <span className="mt-3 inline-flex rounded-full bg-blue-50 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-tkd-blue">
+              <span className="mt-3 inline-flex max-w-full rounded-full bg-blue-50 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-tkd-blue">
                 {folderId ? `${archivosDrive.length} recursos detectados` : 'Cuenta conectada · falta carpeta'}
               </span>
             )}
           </div>
 
-          <div className="rounded-2xl border border-gray-100 dark:border-white/10 bg-gray-50 dark:bg-white/5 p-4 space-y-3">
+          <div className="min-w-0 rounded-2xl border border-gray-100 dark:border-white/10 bg-gray-50 dark:bg-white/5 p-3.5 sm:p-4 space-y-3">
             {!driveConectado && (
               <p className="text-xs font-bold text-gray-400">
                 Conecta Google Drive para elegir la carpeta academica y cargar recursos.
@@ -1143,9 +1143,9 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
                 La cuenta Drive esta conectada. La carpeta institucional se elige o cambia desde el bloque 1.
               </p>
             )}
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center justify-between gap-3">
               {folderId ? (
-                <div className="flex flex-wrap items-center gap-1.5 text-xs font-black uppercase tracking-widest text-tkd-blue">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-xs font-black uppercase tracking-widest text-tkd-blue">
                   {rutaCarpetasDrive.length > 1 ? (
                     <>
                       <span>Carpeta activa:</span>
@@ -1162,7 +1162,7 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
                                 onClick={() => void navegarARutaDrive(idx)}
                                 aria-label={`Ir a ${paso.nombre}`}
                                 title={`Ir a ${paso.nombre}`}
-                                className="hover:underline text-tkd-blue break-all focus:outline-none"
+                                className="hover:underline text-tkd-blue break-all focus:outline-none text-left"
                               >
                                 {paso.nombre}
                               </button>
@@ -1172,17 +1172,17 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
                       })}
                     </>
                   ) : (
-                    <p className="break-all">
+                    <p className="min-w-0 break-all">
                       Carpeta activa: {folderName || folderId}
                     </p>
                   )}
                 </div>
               ) : (
-                <p className="text-xs font-bold text-gray-400">
+                <p className="min-w-0 flex-1 text-xs font-bold text-gray-400">
                   {driveConectado ? 'Sin carpeta seleccionada' : 'Drive no conectado'}
                 </p>
               )}
-              <div className="relative group">
+              <div className="relative group shrink-0">
                 <button
                   type="button"
                   onClick={() => setModalVideoDirectoAbierto(true)}
@@ -1199,14 +1199,14 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-[1.5rem] border border-gray-200 bg-white divide-y-2 divide-black/20 dark:border-white/10 dark:bg-gray-950/30">
+          <div className="min-w-0 overflow-hidden rounded-[1.5rem] border border-gray-200 bg-white divide-y divide-gray-200 sm:divide-y-2 sm:divide-black/20 dark:border-white/10 dark:bg-gray-950/30 dark:divide-white/10">
             {carpetaPendiente && (
-              <div className="p-6 text-sm font-bold text-tkd-blue">
+              <div className="p-4 sm:p-6 text-sm font-bold text-tkd-blue">
                 Cuenta Drive conectada. Falta seleccionar la carpeta institucional para poder listar e importar archivos.
               </div>
             )}
             {driveConectado && folderId && archivosDrive.length === 0 && recursosDirectos.length === 0 && !validandoCarpeta && (
-              <div className="p-6 text-sm font-bold text-gray-400">
+              <div className="p-4 sm:p-6 text-sm font-bold text-gray-400">
                 La carpeta activa no tiene archivos visibles para Tudojang o la cuenta conectada no tiene permisos de lectura.
               </div>
             )}
@@ -1217,7 +1217,7 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
               return (
                 <div
                   key={archivo.id}
-                  className={`flex items-center justify-between gap-3 px-4 py-3 ${
+                  className={`flex min-w-0 flex-col gap-2.5 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4 ${
                     recursoLocal?.estado === 'aprobado'
                       ? 'bg-green-50/50 dark:bg-green-400/5'
                       : recursoSeleccionado?.externalFileId === archivo.id
@@ -1225,7 +1225,7 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
                         : ''
                   }`}
                 >
-                  <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex min-w-0 flex-1 items-start sm:items-center gap-3">
                     <span className={claseIconoDocumentoCentroEstudios}>
                       {esCarpetaDrive(archivo) ? (
                         <span className="text-[10px] font-black uppercase">DIR</span>
@@ -1233,7 +1233,7 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
                         <IconoRecursoBiblioteca mimeType={archivo.mimeType} className="h-4 w-4" />
                       )}
                     </span>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-medium text-tkd-dark dark:text-white">
                         {recursoLocal?.tituloVisible || archivo.nombre}
                       </p>
@@ -1255,7 +1255,7 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
                       )}
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
+                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:gap-1.5 pl-12 sm:pl-0">
                     {esCarpetaDrive(archivo) ? (
                       <button
                         type="button"
@@ -1338,13 +1338,13 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
             {recursosDirectos.map((recurso) => (
               <div
                 key={recurso.id}
-                className="flex items-center justify-between gap-3 px-4 py-3 bg-green-50/50 dark:bg-green-400/5"
+                className="flex min-w-0 flex-col gap-2.5 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4 bg-green-50/50 dark:bg-green-400/5"
               >
-                <div className="flex min-w-0 items-center gap-3">
+                <div className="flex min-w-0 flex-1 items-start sm:items-center gap-3">
                   <span className={claseIconoDocumentoCentroEstudios}>
                     <IconoRecursoBiblioteca mimeType={recurso.mimeType} className="h-4 w-4" />
                   </span>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-medium text-tkd-dark dark:text-white">
                       {recurso.tituloVisible || recurso.nombre}
                     </p>
@@ -1365,7 +1365,7 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
                     )}
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:gap-1.5 pl-12 sm:pl-0">
                   <button
                     type="button"
                     onClick={() => setRecursoEnVistaPrevia(recurso)}

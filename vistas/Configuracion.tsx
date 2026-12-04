@@ -546,18 +546,18 @@ const VistaConfiguracion: React.FC = () => {
     };
 
     return (
-        <div className="p-4 sm:p-10 space-y-10 animate-fade-in pb-32">
-            <header className="flex flex-col md:flex-row gap-8 justify-between items-start md:items-center">
-                <div className="flex flex-col gap-2">
-                    <div className="flex items-center gap-3">
-                        <h1 className="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tighter leading-none">
+        <div className="min-w-0 px-3.5 py-4 sm:p-10 space-y-8 sm:space-y-10 animate-fade-in pb-32">
+            <header className="flex flex-col md:flex-row gap-6 md:gap-8 justify-between items-start md:items-center">
+                <div className="flex min-w-0 flex-col gap-2">
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                        <h1 className="text-2xl sm:text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tighter leading-tight sm:leading-none break-words">
                             {isWizardMode ? 'Configuración Inicial' : 'Centro de Control'}
                         </h1>
-                        <span className="bg-tkd-red text-white text-[9px] font-black px-2 py-1 rounded-full animate-pulse">
+                        <span className="bg-tkd-red text-white text-[9px] font-black px-2 py-1 rounded-full animate-pulse shrink-0">
                             V: 1.0.6 - ACTUALIZADO
                         </span>
                     </div>
-                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.4em] mt-2">
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.25em] sm:tracking-[0.4em] mt-2">
                         {isWizardMode ? 'Pasos obligatorios para activar tu plataforma' : 'Gestión Global del Dojang'}
                     </p>
                 </div>

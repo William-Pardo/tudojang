@@ -45,12 +45,12 @@ const VistaDashboard: React.FC<Props> = ({ isSubView = false }) => {
     }
 
     return (
-        <div className={`space-y-10 animate-fade-in ${!isSubView ? 'p-6 sm:p-10' : ''}`}>
+        <div className={`min-w-0 space-y-8 sm:space-y-10 animate-fade-in ${!isSubView ? 'px-3.5 py-4 sm:p-10' : ''}`}>
             {!isSubView && (
                 <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                    <div>
-                        <h1 className="text-4xl font-black text-tkd-dark dark:text-white uppercase tracking-tighter leading-none">Dashboard</h1>
-                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.4em] mt-2">Estado General de la Academia</p>
+                    <div className="min-w-0">
+                        <h1 className="text-2xl sm:text-4xl font-black text-tkd-dark dark:text-white uppercase tracking-tighter leading-tight sm:leading-none break-words">Dashboard</h1>
+                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.25em] sm:tracking-[0.4em] mt-2">Estado General de la Academia</p>
                     </div>
                     <div className="flex items-center gap-3">
                         <span className="flex h-2 w-2 rounded-full bg-green-500 animate-pulse"></span>

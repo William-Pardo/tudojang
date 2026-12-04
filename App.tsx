@@ -484,20 +484,20 @@ const AppLayout: React.FC = () => {
                     </div>
                 )}
 
-                <header className="flex items-center justify-between h-20 px-8 bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-white/5 z-20">
-                    <button onClick={() => setMenuAbierto(!menuAbierto)} className="p-3 rounded-2xl text-gray-400 hover:text-tkd-dark transition-all hover:bg-gray-50 dark:hover:bg-white/5">
+                <header className="flex items-center justify-between h-16 sm:h-20 px-4 sm:px-8 bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-white/5 z-20 shrink-0">
+                    <button onClick={() => setMenuAbierto(!menuAbierto)} className="p-2.5 sm:p-3 rounded-2xl text-gray-400 hover:text-tkd-dark transition-all hover:bg-gray-50 dark:hover:bg-white/5">
                         <IconoMenu className="w-6 h-6" />
                     </button>
-                    <div className="flex items-center space-x-4">
+                    <div className="flex items-center space-x-2 sm:space-x-4">
                         {usuario.rol !== RolUsuario.Tutor && (
-                            <button onClick={() => setBusquedaAbierta(true)} className="p-3 rounded-2xl text-gray-400 hover:bg-gray-50 transition-all">
+                            <button onClick={() => setBusquedaAbierta(true)} className="p-2.5 sm:p-3 rounded-2xl text-gray-400 hover:bg-gray-50 transition-all">
                                 <IconoBuscar className="w-5 h-5" />
                             </button>
                         )}
-                        <button onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} className="p-3 rounded-2xl text-gray-400 hover:bg-gray-50 transition-all">
+                        <button onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')} className="p-2.5 sm:p-3 rounded-2xl text-gray-400 hover:bg-gray-50 transition-all">
                             {theme === 'light' ? <IconoLuna className="w-5 h-5" /> : <IconoSol className="w-5 h-5" />}
                         </button>
-                        <div className="h-8 w-px bg-gray-100 dark:bg-white/10 mx-2"></div>
+                        <div className="hidden sm:block h-8 w-px bg-gray-100 dark:bg-white/10 mx-2"></div>
                         <div className="text-right hidden sm:block">
                             <div className="font-black text-tkd-dark dark:text-white text-sm uppercase tracking-tight leading-none">{usuario.nombreUsuario}</div>
                             <div className="text-[9px] text-tkd-red font-black uppercase tracking-[0.2em] mt-1">{usuario.rol}</div>
@@ -505,8 +505,8 @@ const AppLayout: React.FC = () => {
                     </div>
                 </header>
 
-                <div className="flex-1 overflow-y-auto" ref={scrollableContainerRef}>
-                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }} className="min-h-full">
+                <div className="flex-1 overflow-y-auto overflow-x-hidden" ref={scrollableContainerRef}>
+                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }} className="min-h-full min-w-0">
                         <ReactRouterDOM.Outlet />
                     </motion.div>
                 </div>

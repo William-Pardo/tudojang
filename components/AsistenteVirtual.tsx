@@ -147,14 +147,14 @@ const AsistenteVirtual: React.FC = () => {
     };
 
     return (
-        <div className="fixed bottom-6 right-6 z-[100] flex flex-col items-end">
+        <div className="fixed bottom-3 right-3 sm:bottom-6 sm:right-6 z-[100] flex flex-col items-end">
             <AnimatePresence>
                 {abierto && (
                     <motion.div 
                         initial={{ opacity: 0, y: 20, scale: 0.9 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 20, scale: 0.9 }}
-                        className="mb-4 w-72 sm:w-80 bg-white dark:bg-gray-900 rounded-[2.5rem] shadow-2xl border border-gray-100 dark:border-gray-800 overflow-hidden flex flex-col"
+                        className="mb-3 sm:mb-4 w-[calc(100vw-1.5rem)] max-w-80 sm:w-80 bg-white dark:bg-gray-900 rounded-[2.5rem] shadow-2xl border border-gray-100 dark:border-gray-800 overflow-hidden flex flex-col"
                     >
                         {/* Header Premium */}
                         <div className="bg-tkd-dark p-6 flex justify-between items-center text-white">
@@ -251,11 +251,11 @@ const AsistenteVirtual: React.FC = () => {
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={() => setAbierto(!abierto)}
-                className="w-16 h-16 bg-tkd-dark text-white rounded-full flex items-center justify-center shadow-2xl border-4 border-white dark:border-gray-800 relative group"
+                className="w-12 h-12 sm:w-16 sm:h-16 bg-tkd-dark text-white rounded-full flex items-center justify-center shadow-2xl border-[3px] sm:border-4 border-white dark:border-gray-800 relative group"
             >
-                <IconoLogoOficial className={`w-10 h-10 transition-transform duration-500 ${abierto ? 'rotate-180' : ''}`} />
+                <IconoLogoOficial className={`w-7 h-7 sm:w-10 sm:h-10 transition-transform duration-500 ${abierto ? 'rotate-180' : ''}`} />
                 {miTicket && !abierto && (
-                    <div className="absolute -top-1 -right-1 w-6 h-6 bg-green-500 text-white text-[9px] font-black rounded-full flex items-center justify-center border-2 border-white dark:border-gray-800 animate-pulse">
+                    <div className="absolute -top-1 -right-1 w-5 h-5 sm:w-6 sm:h-6 bg-green-500 text-white text-[9px] font-black rounded-full flex items-center justify-center border-2 border-white dark:border-gray-800 animate-pulse">
                         !
                     </div>
                 )}

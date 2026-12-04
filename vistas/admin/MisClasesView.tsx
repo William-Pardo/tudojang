@@ -645,8 +645,8 @@ const MisClasesView: React.FC<MisClasesViewProps> = ({
   }, [jornadas, paginaActual]);
 
   return (
-    <section aria-label="Mis clases">
-      <h2 className="text-2xl font-black uppercase text-tkd-dark dark:text-white">Mis clases</h2>
+    <section aria-label="Mis clases" className="min-w-0">
+      <h2 className="text-xl sm:text-2xl font-black uppercase text-tkd-dark dark:text-white">Mis clases</h2>
 
       {error && <p className="mt-2 text-sm font-bold text-tkd-red">{error}</p>}
 
@@ -654,7 +654,7 @@ const MisClasesView: React.FC<MisClasesViewProps> = ({
         <p className="mt-4 text-sm font-bold text-gray-400">Este programa todavia no tiene clases generadas.</p>
       ) : (
         <>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="mt-4 grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {jornadasPagina.map((jornada) => {
               const material = materialPorJornadaId[jornada.id] ?? [];
               const cantidadCheckIns = cantidadCheckInsPorJornadaId[jornada.id] ?? 0;
@@ -675,7 +675,7 @@ const MisClasesView: React.FC<MisClasesViewProps> = ({
               return (
                 <article
                   key={jornada.id}
-                  className="flex flex-col gap-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm transition hover:shadow-md dark:border-white/10 dark:bg-gray-900"
+                  className="min-w-0 flex flex-col gap-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm transition hover:shadow-md dark:border-white/10 dark:bg-gray-900"
                 >
                   {/* Rediseño 2026-07-12 (pedido explicito del usuario sobre un screenshot en
                       vivo): el pill queda SOLO en su propia linea arriba de la tarjeta -- los

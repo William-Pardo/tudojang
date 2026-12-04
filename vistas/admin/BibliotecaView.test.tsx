@@ -1076,4 +1076,49 @@ describe('BibliotecaView', () => {
       expect(screen.queryByText('Video a Borrar')).not.toBeInTheDocument();
     });
   });
+
+  describe('Adaptabilidad mobile sin desbordamiento', () => {
+    it('aplica min-w-0, apilado responsivo y botones táctiles bien contenidos en mobile', async () => {
+      const mockListarAprobados = jest.fn().mockResolvedValue([
+        {
+          id: 'rec-mob-1',
+          tenantId: 'tenant-demo',
+          nombre: 'Documento_extremadamente_largo_para_validar_truncamiento_mobile.pdf',
+          tituloVisible: 'Documento_extremadamente_largo_para_validar_truncamiento_mobile.pdf',
+          mimeType: 'application/pdf',
+          proveedor: 'google_drive' as const,
+          fuenteDriveEstado: 'verificada' as const,
+          creadoPorUid: 'admin-1',
+          creadoEn: '2026-07-23T00:00:00.000Z',
+          actualizadoEn: '2026-07-23T00:00:00.000Z',
+          estado: 'aprobado' as const,
+          youtubeVideoId: 'dQw4w9WgXcQ',
+          externalFileId: 'video-mob-1',
+        },
+      ]);
+
+      const { container } = render(
+        <BibliotecaView
+          embedded
+          bibliotecaService={{
+            ...defaultBibliotecaService,
+            listarRecursosAprobados: mockListarAprobados,
+          }}
+        />
+      );
+
+      const tituloRecurso = await screen.findByText('Documento_extremadamente_largo_para_validar_truncamiento_mobile.pdf');
+      expect(tituloRecurso).toHaveClass('truncate');
+
+      const seccionRaiz = container.querySelector('section');
+      expect(seccionRaiz).toHaveClass('min-w-0');
+
+      const filaRecurso = tituloRecurso.closest('.flex.min-w-0.flex-col');
+      expect(filaRecurso).not.toBeNull();
+      expect(filaRecurso).toHaveClass('sm:flex-row');
+
+      const botonesDrive = screen.getByRole('button', { name: /conectar google drive/i });
+      expect(botonesDrive).toHaveClass('w-full', 'sm:w-auto');
+    });
+  });
 });

@@ -1695,17 +1695,17 @@ const AsignacionesView: React.FC<AsignacionesViewProps> = ({
   );
   if (embedded) {
     return (
-      <div className="grid gap-5 xl:contents">
+      <div className="grid min-w-0 gap-5 xl:contents">
         <div className="min-w-0 space-y-5">
 
-        <article ref={bloqueJornadaRef} className="relative overflow-hidden rounded-[2rem] border border-gray-100 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
-          <section className="p-5">
+        <article ref={bloqueJornadaRef} className="relative min-w-0 overflow-hidden rounded-[2rem] border border-gray-100 bg-white shadow-sm dark:border-white/10 dark:bg-gray-900">
+          <section className="p-4 sm:p-5">
             <p className="text-[10px] font-black uppercase tracking-[0.3em] text-tkd-red">3. Programa</p>
             <p className="mt-2 max-w-xs text-xs font-bold text-gray-400">
               Los tags del programa deben coincidir con los tags del material.
             </p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto_auto] sm:items-end">
-              <label className="grid gap-2 text-[10px] font-black uppercase tracking-widest text-gray-400">
+            <div className="mt-4 flex flex-col gap-3 sm:grid sm:grid-cols-[1fr_auto_auto_auto_auto] sm:items-end">
+              <label className="grid min-w-0 gap-2 text-[10px] font-black uppercase tracking-widest text-gray-400">
                 <span className="sr-only">Programa</span>
                 <select
                   aria-label="Programa"
@@ -1715,13 +1715,14 @@ const AsignacionesView: React.FC<AsignacionesViewProps> = ({
                     setJornadaLocalId('');
                     setPasoPublicacion((actual) => (actual < 2 ? 2 : actual));
                   }}
-                  className="h-[52px] rounded-2xl border border-gray-200 px-4 py-3 text-sm font-medium normal-case tracking-normal text-tkd-dark"
+                  className="h-[52px] w-full min-w-0 max-w-full rounded-2xl border border-gray-200 px-4 py-3 text-sm font-medium normal-case tracking-normal text-tkd-dark"
                 >
                   {programas.map((programa) => (
                     <option key={programa.id} value={programa.id}>{programa.nombre}</option>
                   ))}
                 </select>
               </label>
+              <div className="flex flex-wrap items-center gap-2 sm:contents">
               <button
                 type="button"
                 onClick={abrirCrearPrograma}
@@ -1753,6 +1754,7 @@ const AsignacionesView: React.FC<AsignacionesViewProps> = ({
                   <IconoEliminar className="h-5 w-5" />
                 </button>
               )}
+              </div>
             </div>
 
             {programaSeleccionado && (
@@ -1776,13 +1778,13 @@ const AsignacionesView: React.FC<AsignacionesViewProps> = ({
             )}
           </section>
 
-          <section className="border-t border-gray-100 p-5 dark:border-white/10">
+          <section className="border-t border-gray-100 p-4 sm:p-5 dark:border-white/10">
             <div className="mb-4">
               <p className="text-[10px] font-black uppercase tracking-[0.3em] text-tkd-red">Publicar material</p>
-              <h3 className="mt-2 text-2xl font-black uppercase text-tkd-dark dark:text-white">Clase activa</h3>
+              <h3 className="mt-2 text-xl sm:text-2xl font-black uppercase text-tkd-dark dark:text-white break-words">Clase activa</h3>
             </div>
 
-            <div className="mb-5 rounded-[1.5rem] border border-gray-100 bg-gray-50 p-4 dark:border-white/10 dark:bg-gray-950/30">
+            <div className="mb-5 min-w-0 rounded-[1.5rem] border border-gray-100 bg-gray-50 p-3.5 sm:p-4 dark:border-white/10 dark:bg-gray-950/30">
               <div className="mb-4">
                 <div className="flex items-center justify-between gap-3">
                   <button
@@ -1852,7 +1854,7 @@ const AsignacionesView: React.FC<AsignacionesViewProps> = ({
                       if (event.key === 'Enter') { event.preventDefault(); guardarTema(); }
                       if (event.key === 'Escape') { setTemaEditando(false); }
                     }}
-                    className="min-w-[12rem] rounded-full border border-tkd-blue bg-white px-4 py-1.5 text-sm font-bold text-tkd-dark focus:outline-none focus:ring-2 focus:ring-tkd-blue/30"
+                    className="w-full sm:w-auto sm:min-w-[12rem] max-w-full rounded-full border border-tkd-blue bg-white px-4 py-1.5 text-sm font-bold text-tkd-dark focus:outline-none focus:ring-2 focus:ring-tkd-blue/30"
                   />
                 ) : (
                   <button
@@ -1888,8 +1890,8 @@ const AsignacionesView: React.FC<AsignacionesViewProps> = ({
                     const gradosAsignacion = asignacion.destinatario.grados ?? [];
                     const mimeTypeAsignacion = recursosDisponibles.find((item) => item.id === asignacion.recursoId)?.mimeType ?? 'application/pdf';
                     return (
-                      <li key={asignacion.id} className="rounded-2xl border border-gray-200 bg-white dark:border-white/10 dark:bg-gray-900">
-                        <div className="flex items-center gap-3 p-3">
+                      <li key={asignacion.id} className="min-w-0 rounded-2xl border border-gray-200 bg-white dark:border-white/10 dark:bg-gray-900">
+                        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3 p-3">
                           <button
                             type="button"
                             onClick={() => setFilaExpandidaId(expandido ? '' : asignacion.id)}
@@ -1951,7 +1953,7 @@ const AsignacionesView: React.FC<AsignacionesViewProps> = ({
             </div>
           </section>
 
-          <section className="border-t border-gray-100 p-5 dark:border-white/10">
+          <section className="border-t border-gray-100 p-4 sm:p-5 dark:border-white/10">
             <MisClasesView
               tenantId={tenantId}
               programaId={programaSeleccionado.id}
@@ -2256,13 +2258,13 @@ const AsignacionesView: React.FC<AsignacionesViewProps> = ({
   };
 
   return (
-    <section className={embedded ? 'space-y-6' : 'p-6 sm:p-10 space-y-8'}>
+    <section className={embedded ? 'min-w-0 space-y-6' : 'min-w-0 px-3.5 py-4 sm:p-10 space-y-6 sm:space-y-8'}>
       {!embedded && (
-        <header>
+        <header className="min-w-0">
           <p className="text-[10px] font-black uppercase tracking-[0.3em] text-tkd-red">
             Paso 3
           </p>
-          <h1 className="text-3xl font-black uppercase text-tkd-dark dark:text-white">
+          <h1 className="text-2xl sm:text-3xl font-black uppercase text-tkd-dark dark:text-white break-words">
             Asignar recurso academico
           </h1>
           <p className="mt-2 text-sm font-bold text-gray-400">

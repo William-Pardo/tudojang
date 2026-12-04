@@ -80,20 +80,20 @@ const ORDEN_CATEGORIAS: CategoriaMaterial[] = ['no_funciona', 'engancha_decepcio
 // ---------------------------------------------------------------------------
 
 const FilaMaterial: React.FC<{ material: MetricaMaterial; barClass: string }> = ({ material, barClass }) => (
-  <div className="flex items-center gap-3 py-2.5 px-5 border-t border-gray-100 dark:border-white/10 first:border-t-0">
+  <div className="flex min-w-0 items-center gap-2 sm:gap-3 py-2.5 px-3.5 sm:px-5 border-t border-gray-100 dark:border-white/10 first:border-t-0">
     <span className="w-6 h-6 rounded-lg bg-gray-50 dark:bg-white/5 flex items-center justify-center shrink-0 text-gray-400">
       <IconoPorTipo tipo={material.tipoRecurso} className="w-3 h-3" />
     </span>
     <span className="flex-1 min-w-0 truncate text-[13px] font-medium text-gray-700 dark:text-gray-200">
       {material.tituloRecurso}
     </span>
-    <span className="w-20 shrink-0 text-right">
+    <span className="w-16 sm:w-20 shrink-0 text-right">
       <span className="block text-xs font-bold text-gray-900 dark:text-white whitespace-nowrap">
         {formatearTiempoReaccion(material.tiempoReaccionPromedioHoras)}
       </span>
       <span className="block text-[8px] font-bold uppercase tracking-wider text-gray-400">reacción</span>
     </span>
-    <span className="w-16 shrink-0">
+    <span className="w-12 sm:w-16 shrink-0">
       <span className="block h-1.5 rounded-full bg-gray-100 dark:bg-white/10 overflow-hidden">
         <span
           className={`block h-full rounded-full ${barClass}`}
@@ -170,7 +170,7 @@ const PanelMetricasPorMaterial: React.FC<PanelMetricasPorMaterialProps> = ({
   }
 
   return (
-    <div className="max-w-[820px] space-y-5" aria-label="Métricas por material">
+    <div className="min-w-0 w-full max-w-[820px] space-y-5" aria-label="Métricas por material">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" aria-label="Resumen de métricas por material">
         <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/10 p-4 text-center">
           <p className="text-2xl font-black text-tkd-blue">{resumen.total}</p>
@@ -207,17 +207,17 @@ const PanelMetricasPorMaterial: React.FC<PanelMetricasPorMaterialProps> = ({
             key={categoria}
             className={`rounded-[1.5rem] bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/10 border-l-4 ${def.railClass} overflow-hidden`}
           >
-            <div className="flex items-center gap-3 p-4 border-b border-gray-100 dark:border-white/10">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 p-4 border-b border-gray-100 dark:border-white/10">
               <span className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black shrink-0 ${def.countBgClass} ${def.countTextClass}`}>
                 {lista.length}
               </span>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <h3 className={`text-[13px] font-black uppercase ${def.tituloTextClass}`}>{def.titulo}</h3>
                 <p className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 leading-snug">
                   {def.descripcion}
                 </p>
               </div>
-              <span className="ml-auto shrink-0 text-right text-[9px] font-black uppercase tracking-wider text-gray-400 max-w-[130px] leading-snug">
+              <span className="w-full sm:w-auto sm:ml-auto shrink-0 sm:text-right text-[9px] font-black uppercase tracking-wider text-gray-400 sm:max-w-[130px] leading-snug">
                 {def.accion}
               </span>
             </div>

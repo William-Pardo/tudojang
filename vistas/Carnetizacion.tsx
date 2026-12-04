@@ -101,11 +101,11 @@ const VistaCarnetizacion: React.FC = () => {
     if (cargando) return <div className="p-8 flex justify-center"><Loader texto="Analizando registros..." /></div>;
 
     return (
-        <div className="p-4 sm:p-8 space-y-8 animate-fade-in">
-            <header className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-                <div>
-                    <h1 className="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tighter leading-none">Emisión Técnica de Carnets</h1>
-                    <p className="text-[10px] font-black text-gray-400 mt-3 uppercase tracking-[0.3em]">Gestión de producción gráfica y control de identidad</p>
+        <div className="min-w-0 px-3.5 py-4 sm:p-8 space-y-6 sm:space-y-8 animate-fade-in">
+            <header className="flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6">
+                <div className="min-w-0">
+                    <h1 className="text-2xl sm:text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tighter leading-tight sm:leading-none break-words">Emisión Técnica de Carnets</h1>
+                    <p className="text-[10px] font-black text-gray-400 mt-2 sm:mt-3 uppercase tracking-[0.2em] sm:tracking-[0.3em]">Gestión de producción gráfica y control de identidad</p>
                 </div>
                 <div className="flex items-center gap-3 bg-white dark:bg-gray-800 p-2 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700">
                     <div className="p-3 bg-tkd-blue/10 rounded-xl"><IconoCasa className="w-5 h-5 text-tkd-blue" /></div>

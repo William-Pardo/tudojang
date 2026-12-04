@@ -80,11 +80,11 @@ const VistaAdministracion: React.FC = () => {
     };
 
     return (
-        <div className="p-4 sm:p-10 space-y-10 animate-fade-in">
-            <header className="flex flex-col md:flex-row gap-8 justify-between items-start md:items-center">
-                <div>
-                    <h1 className="text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tighter leading-none">Administración</h1>
-                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.4em] mt-2">Monitoreo de Salud Institucional</p>
+        <div className="min-w-0 px-3.5 py-4 sm:p-10 space-y-8 sm:space-y-10 animate-fade-in">
+            <header className="flex flex-col md:flex-row gap-6 md:gap-8 justify-between items-start md:items-center">
+                <div className="min-w-0">
+                    <h1 className="text-2xl sm:text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tighter leading-tight sm:leading-none break-words">Administración</h1>
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.25em] sm:tracking-[0.4em] mt-2">Monitoreo de Salud Institucional</p>
                 </div>
 
                 {/* ACCIÓN DE MORA ESTRATÉGICA */}

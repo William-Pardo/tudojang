@@ -272,14 +272,14 @@ const PanelMetricasEstudiantes: React.FC<PanelMetricasEstudiantesProps> = ({ ten
     // derecha de la lista sin ningún propósito. Se acota todo el panel al ancho real que
     // la lista necesita, en vez de estirar el KPI strip a un ancho que la lista no usa.
     <section
-      className="max-w-[820px] space-y-5"
+      className="min-w-0 w-full max-w-[820px] space-y-5"
       aria-label="Panel de métricas académicas por estudiante"
     >
       {/* Encabezado del panel */}
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <p className="text-[10px] font-black uppercase tracking-[0.25em] text-gray-400">Métricas académicas</p>
-          <h2 className="text-2xl font-black uppercase text-tkd-dark dark:text-white">
+          <h2 className="text-xl sm:text-2xl font-black uppercase text-tkd-dark dark:text-white break-words">
             Progreso por Estudiante
           </h2>
         </div>
@@ -302,11 +302,11 @@ const PanelMetricasEstudiantes: React.FC<PanelMetricasEstudiantesProps> = ({ ten
       {/* Selector Por Estudiante / Por Material -- misma data (metricas + cruce con
           Programa), dos lecturas distintas. Ver PanelMetricasPorMaterial.tsx. */}
       {metricas.length > 0 && (
-        <div className="inline-flex w-fit bg-gray-100 dark:bg-white/5 rounded-2xl p-1 gap-1">
+        <div className="flex flex-wrap sm:inline-flex w-full sm:w-fit bg-gray-100 dark:bg-white/5 rounded-2xl p-1 gap-1">
           <button
             type="button"
             onClick={() => setVista('estudiante')}
-            className={`px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors ${
+            className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-wide transition-colors ${
               vista === 'estudiante'
                 ? 'bg-white dark:bg-gray-900 text-tkd-blue shadow-sm'
                 : 'text-gray-400'
@@ -317,7 +317,7 @@ const PanelMetricasEstudiantes: React.FC<PanelMetricasEstudiantesProps> = ({ ten
           <button
             type="button"
             onClick={() => setVista('material')}
-            className={`px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors ${
+            className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-wide transition-colors ${
               vista === 'material'
                 ? 'bg-white dark:bg-gray-900 text-tkd-blue shadow-sm'
                 : 'text-gray-400'
@@ -328,7 +328,7 @@ const PanelMetricasEstudiantes: React.FC<PanelMetricasEstudiantesProps> = ({ ten
           <button
             type="button"
             onClick={() => setVista('horario')}
-            className={`px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wide transition-colors ${
+            className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-wide transition-colors ${
               vista === 'horario'
                 ? 'bg-white dark:bg-gray-900 text-tkd-blue shadow-sm'
                 : 'text-gray-400'
@@ -368,7 +368,7 @@ const PanelMetricasEstudiantes: React.FC<PanelMetricasEstudiantesProps> = ({ ten
       {/* Filtros -- búsqueda y estado solo aplican a la vista Por Estudiante; el filtro
           de Programa es compartido por las dos vistas (misma selección en ambas). */}
       {metricas.length > 0 && (
-        <div className="flex flex-col sm:flex-row gap-3">
+        <div className="flex min-w-0 flex-col sm:flex-row gap-3">
           {vista === 'estudiante' && (
             <>
               <input
@@ -376,14 +376,14 @@ const PanelMetricasEstudiantes: React.FC<PanelMetricasEstudiantesProps> = ({ ten
                 placeholder="Buscar estudiante..."
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                className="flex-1 rounded-2xl border border-gray-200 dark:border-white/10 bg-white dark:bg-gray-900 px-4 py-2 text-sm font-bold text-gray-700 dark:text-gray-200 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-tkd-blue"
+                className="w-full min-w-0 flex-1 rounded-2xl border border-gray-200 dark:border-white/10 bg-white dark:bg-gray-900 px-4 py-2 text-sm font-bold text-gray-700 dark:text-gray-200 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-tkd-blue"
                 aria-label="Buscar estudiante por nombre"
                 id="buscar-estudiante-metricas"
               />
               <select
                 value={filtroEstado}
                 onChange={(e) => setFiltroEstado(e.target.value as typeof filtroEstado)}
-                className="rounded-2xl border border-gray-200 dark:border-white/10 bg-white dark:bg-gray-900 px-4 py-2 text-sm font-bold text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-tkd-blue"
+                className="w-full sm:w-auto min-w-0 rounded-2xl border border-gray-200 dark:border-white/10 bg-white dark:bg-gray-900 px-4 py-2 text-sm font-bold text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-tkd-blue"
                 aria-label="Filtrar por estado de progreso"
                 id="filtro-estado-metricas"
               >
@@ -399,7 +399,7 @@ const PanelMetricasEstudiantes: React.FC<PanelMetricasEstudiantesProps> = ({ ten
             <select
               value={filtroPrograma}
               onChange={(e) => setFiltroPrograma(e.target.value)}
-              className="rounded-2xl border border-tkd-blue/30 bg-tkd-blue/5 dark:bg-tkd-blue/10 px-4 py-2 text-sm font-bold text-tkd-blue focus:outline-none focus:ring-2 focus:ring-tkd-blue"
+              className="w-full sm:w-auto min-w-0 rounded-2xl border border-tkd-blue/30 bg-tkd-blue/5 dark:bg-tkd-blue/10 px-4 py-2 text-sm font-bold text-tkd-blue focus:outline-none focus:ring-2 focus:ring-tkd-blue"
               aria-label="Filtrar por programa"
               id="filtro-programa-metricas"
             >

@@ -336,13 +336,13 @@ const JornadasView: React.FC<JornadasViewProps> = ({
   };
 
   return (
-    <section className={embedded ? 'space-y-6' : 'p-6 sm:p-10 space-y-8'}>
+    <section className={embedded ? 'min-w-0 space-y-6' : 'min-w-0 px-3.5 py-4 sm:p-10 space-y-6 sm:space-y-8'}>
       {!embedded && (
-        <header>
+        <header className="min-w-0">
           <p className="text-[10px] font-black uppercase tracking-[0.3em] text-tkd-red">
             Centro de Estudios
           </p>
-          <h1 className="text-3xl font-black uppercase text-tkd-dark dark:text-white">
+          <h1 className="text-2xl sm:text-3xl font-black uppercase text-tkd-dark dark:text-white break-words">
             Plan y cierre de clase
           </h1>
           <p className="mt-2 text-sm font-bold text-gray-400">

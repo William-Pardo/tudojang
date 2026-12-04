@@ -165,7 +165,7 @@ interface IconosAsignacionesProps {
 // (que reparte el espacio restante) terminaría con un ancho distinto en cada fila y los
 // valores dejarían de alinearse verticalmente entre estudiantes. Ver nota en el render
 // principal: TODAS las columnas de esta fila usan ancho fijo por el mismo motivo.
-const ANCHO_COLUMNA_ASIGNACIONES = 'w-20';
+const ANCHO_COLUMNA_ASIGNACIONES = 'w-auto sm:w-20';
 
 const IconosAsignaciones: React.FC<IconosAsignacionesProps> = ({ avancePorAsignacion, onAbrir }) => {
   if (avancePorAsignacion.length === 0) {
@@ -236,12 +236,12 @@ const ProgresoEstudianteCard: React.FC<ProgresoEstudianteCardProps> = ({ metrica
     // muchos píxeles reales) y se sacó `position: relative` (alternar de static a relative
     // en cada hover producía el salto vertical de toda la vista).
     <div
-      className="flex items-center gap-2 py-3 border-b border-gray-100 dark:border-white/10 last:border-0 rounded-xl transition-transform duration-150 ease-out hover:scale-[1.015]"
+      className="flex min-w-0 items-center justify-between sm:justify-start gap-2 py-3 border-b border-gray-100 dark:border-white/10 last:border-0 rounded-xl transition-transform duration-150 ease-out hover:scale-[1.015]"
       aria-label={`Progreso académico de ${nombre}`}
     >
       <IconoEstudiantes className="w-4 h-4 text-tkd-blue shrink-0" aria-hidden />
 
-      <p className="shrink-0 w-28 sm:w-36 truncate text-sm font-light text-black dark:text-white">
+      <p className="min-w-0 flex-1 sm:flex-none sm:shrink-0 sm:w-36 truncate text-sm font-light text-black dark:text-white">
         {nombre}
       </p>
 
@@ -271,8 +271,8 @@ const ProgresoEstudianteCard: React.FC<ProgresoEstudianteCardProps> = ({ metrica
         {actividad.texto}
       </span>
 
-      <div className="flex items-center gap-2 w-36 shrink-0">
-        <span className="w-10 text-sm font-semibold text-tkd-blue whitespace-nowrap">
+      <div className="flex items-center justify-end sm:justify-start gap-1.5 sm:gap-2 sm:w-36 shrink-0">
+        <span className="w-auto sm:w-10 text-sm font-semibold text-tkd-blue whitespace-nowrap">
           {porcentajeGlobalConsumo}%
         </span>
         <span

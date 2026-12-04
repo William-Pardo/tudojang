@@ -374,4 +374,21 @@ describe('CentroEstudios', () => {
     expect(screen.getAllByText('100%').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('Completado')).toBeInTheDocument();
   });
+
+  it('usa encabezado responsivo y contenedores min-w-0 para evitar desbordamiento en mobile', async () => {
+    mockUseAuth.mockReturnValue({ usuario: { id: 'admin-1', tenantId: 'tenant-1', rol: RolUsuario.Admin } });
+
+    render(<CentroEstudios />);
+
+    const titulo = screen.getByRole('heading', { name: /^centro de estudios$/i });
+    expect(titulo).toHaveClass('text-2xl', 'sm:text-4xl', 'break-words');
+
+    const panelFlujo = document.getElementById('panel-flujo');
+    expect(panelFlujo).toHaveClass('min-w-0');
+
+    const selectPrograma = screen.getByRole('combobox', { name: /^programa/i });
+    expect(selectPrograma).toHaveClass('w-full', 'min-w-0', 'max-w-full');
+
+    await waitFor(() => expect(mockObtenerAsignaciones).toHaveBeenCalled());
+  });
 });

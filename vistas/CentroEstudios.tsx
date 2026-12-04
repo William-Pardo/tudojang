@@ -217,10 +217,10 @@ const CentroEstudios: React.FC = () => {
   }), [usuario?.id]);
 
   return (
-    <div className="p-4 sm:p-8 space-y-6 animate-fade-in">
-      <header className="space-y-5">
-        <div>
-          <h1 className="text-3xl sm:text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight leading-none">
+    <div className="min-w-0 px-3.5 py-4 sm:p-8 space-y-5 sm:space-y-6 animate-fade-in">
+      <header className="min-w-0 space-y-4 sm:space-y-5">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-4xl font-black text-gray-900 dark:text-white uppercase tracking-tight leading-tight sm:leading-none break-words">
             {usuario?.rol === RolUsuario.Tutor && estudianteResueltoNombre
               ? `Materiales de ${estudianteResueltoNombre}`
               : usuario?.rol === RolUsuario.Estudiante
@@ -291,11 +291,11 @@ const CentroEstudios: React.FC = () => {
           contenido — solo aplica a staff. Un consultor (Tutor/Estudiante) no debe verlo:
           su vista es exclusivamente sus materiales/progreso. Se gatea a puedeGestionarJornadas. */}
       {puedeGestionarJornadas && tabGestion === 'flujo' && (
-        <ol className="rounded-[2rem] border border-gray-100 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900 grid gap-3 lg:grid-cols-[18fr_34fr_48fr] lg:items-center" aria-label="Flujo principal de Centro de Estudios">
+        <ol className="min-w-0 rounded-[2rem] border border-gray-100 bg-white p-3.5 sm:p-4 shadow-sm dark:border-white/10 dark:bg-gray-900 grid gap-3 lg:grid-cols-[18fr_34fr_48fr] lg:items-center" aria-label="Flujo principal de Centro de Estudios">
           {pasosConEstado.map((paso) => (
               <li
                 key={paso.numero}
-                className={`flex items-center gap-4 rounded-[1.5rem] p-3 transition ${
+                className={`min-w-0 flex items-center gap-3 sm:gap-4 rounded-[1.5rem] p-3 transition ${
                   paso.activo ? 'bg-blue-50/80 dark:bg-blue-400/10' : 'bg-gray-50 dark:bg-white/5'
                 }`}
               >
@@ -304,7 +304,7 @@ const CentroEstudios: React.FC = () => {
                 }`}>
                   {paso.numero}
                 </span>
-                <span>
+                <span className="min-w-0">
                   <span className={`block text-sm font-black ${paso.activo ? 'text-tkd-blue dark:text-white' : 'text-gray-400'}`}>{paso.titulo}</span>
                   <span className="block text-xs font-bold text-gray-400">{paso.descripcion}</span>
                 </span>
@@ -317,14 +317,14 @@ const CentroEstudios: React.FC = () => {
 
 
       {puedeGestionarJornadas && (
-        <section className="space-y-5">
+        <section className="min-w-0 space-y-5">
           {/* Panel: Flujo académico (Biblioteca + Asignaciones) */}
           {tabGestion === 'flujo' && (
             <div
               id="panel-flujo"
               role="tabpanel"
               aria-labelledby="tab-flujo"
-              className="grid gap-5 xl:grid-cols-[18fr_34fr_48fr]"
+              className="grid min-w-0 gap-5 xl:grid-cols-[18fr_34fr_48fr]"
             >
               {/* Modo demo comercial (marketing, ver tipos.ts ConfiguracionClub.esDemoComercial):
                   la configuración de Biblioteca/Drive se reserva como valor agregado -- no se
@@ -389,7 +389,7 @@ const CentroEstudios: React.FC = () => {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
+          <div className="grid min-w-0 grid-cols-1 xl:grid-cols-3 gap-5">
             {asignaciones.map((asignacion) => (
               <AsignacionCard
                 key={asignacion.id}

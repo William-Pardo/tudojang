@@ -361,12 +361,12 @@ const AgendaView: React.FC<AgendaViewProps> = ({ repository = jornadaRepository 
   const irSemanaActual = () => setFechaReferencia(hoyIso);
 
   return (
-    <section aria-label="Agenda semanal" className="p-6 sm:p-10 space-y-6">
-      <header>
+    <section aria-label="Agenda semanal" className="min-w-0 px-3.5 py-4 sm:p-10 space-y-6">
+      <header className="min-w-0">
         <p className="text-[10px] font-black uppercase tracking-[0.3em] text-tkd-red">
           Centro de Estudios
         </p>
-        <h1 className="text-3xl font-black uppercase text-tkd-dark dark:text-white">
+        <h1 className="text-2xl sm:text-3xl font-black uppercase text-tkd-dark dark:text-white break-words">
           Agenda
         </h1>
         <p className="mt-2 text-sm font-bold text-gray-400">
