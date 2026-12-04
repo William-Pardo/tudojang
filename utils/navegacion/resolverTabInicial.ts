@@ -16,3 +16,14 @@ export function resolverTabInicial<T extends string>(
     }
     return fallback;
 }
+
+export function sincronizarTabEnUrl(
+    setSearchParams: ((nextInit: URLSearchParams, navigateOpts?: { replace?: boolean }) => void) | undefined,
+    tab: string,
+    searchParamsActual?: URLSearchParams,
+): void {
+    if (typeof setSearchParams !== 'function') return;
+    const siguiente = new URLSearchParams(searchParamsActual ?? undefined);
+    siguiente.set('tab', tab);
+    setSearchParams(siguiente, { replace: true });
+}

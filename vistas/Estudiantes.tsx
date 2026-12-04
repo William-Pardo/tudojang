@@ -22,7 +22,7 @@ import ErrorState from '../components/ErrorState';
 import EmptyState from '../components/EmptyState';
 import ModalImportacionMasiva from '../components/ModalImportacionMasiva';
 import AccionesMasivasEstudiantes from '../components/AccionesMasivasEstudiantes';
-import { resolverTabInicial } from '../utils/navegacion/resolverTabInicial';
+import { resolverTabInicial, sincronizarTabEnUrl } from '../utils/navegacion/resolverTabInicial';
 
 // Sub-vistas integradas
 import VistaGestionClase from './GestionClase';
@@ -38,7 +38,7 @@ const ESTUDIANTES_TAB_IDS: readonly TabId[] = ['directorio', 'asistencia', 'carn
 
 export const VistaEstudiantes: React.FC = () => {
     const { usuario } = useAuth();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     const { configClub } = useConfiguracion();
     const { mostrarNotificacion } = useNotificacion();
     const {
@@ -123,22 +123,27 @@ export const VistaEstudiantes: React.FC = () => {
     const limpiarSeleccion = () => setSeleccion(new Set());
 
     const esTutor = usuario?.rol === RolUsuario.Tutor;
+    const tabPorDefecto: TabId = esTutor ? 'asistencia' : 'directorio';
     // Preserva el fallback actual por rol (esTutor ? 'asistencia' : 'directorio') cuando el
     // query param `?tab=` esta ausente o trae un id invalido -- nunca confia ciegamente en
     // el query string (regla dura del plan "menu mobile acordeon unificado").
     const [activeTab, setActiveTab] = useState<TabId>(() =>
-        resolverTabInicial(ESTUDIANTES_TAB_IDS, searchParams.get('tab'), esTutor ? 'asistencia' : 'directorio')
+        resolverTabInicial(ESTUDIANTES_TAB_IDS, searchParams.get('tab'), tabPorDefecto)
     );
+    const seleccionarTab = (tab: TabId) => {
+        setActiveTab(tab);
+        sincronizarTabEnUrl(setSearchParams, tab, searchParams);
+    };
     // Bug reportado en vivo: el useState de arriba solo lee `?tab=` al MONTAR -- si esta vista
     // ya estaba montada, tocar otro subitem del acordeon mobile (mismo "/estudiantes", distinto
     // ?tab=) no la remonta, y `activeTab` nunca se actualizaba.
     useEffect(() => {
-        const tab = searchParams.get('tab');
-        if (tab && (ESTUDIANTES_TAB_IDS as readonly string[]).includes(tab) && tab !== activeTab) {
-            setActiveTab(tab as TabId);
+        const tab = resolverTabInicial(ESTUDIANTES_TAB_IDS, searchParams.get('tab'), tabPorDefecto);
+        if (tab !== activeTab) {
+            setActiveTab(tab);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [searchParams]);
+    }, [searchParams, tabPorDefecto]);
 
     // Cargar misión activa para el banner global
     useEffect(() => {
@@ -285,7 +290,7 @@ export const VistaEstudiantes: React.FC = () => {
                         </div>
                         <div className="flex items-center gap-3">
                             <div className="bg-tkd-red/10 text-tkd-red px-4 py-1.5 rounded-full text-[10px] font-black uppercase border border-tkd-red/20">{countdown}</div>
-                            <button onClick={() => setActiveTab('kicho')} className="text-xs font-black uppercase text-tkd-blue hover:underline">Gestionar Registro →</button>
+                            <button onClick={() => seleccionarTab('kicho')} className="text-xs font-black uppercase text-tkd-blue hover:underline">Gestionar Registro →</button>
                         </div>
                     </motion.div>
                 )}
@@ -354,7 +359,7 @@ export const VistaEstudiantes: React.FC = () => {
                     {tabs.map(tab => (
                         <button
                             key={tab.id}
-                            onClick={() => setActiveTab(tab.id as TabId)}
+                            onClick={() => seleccionarTab(tab.id as TabId)}
                             className={`flex-shrink-0 flex items-center justify-center gap-3 px-6 py-4 md:py-3 rounded-[1.5rem] text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === tab.id ? 'bg-tkd-dark text-white shadow-xl scale-[1.01] md:scale-[1.02]' : 'text-gray-400 hover:text-tkd-blue hover:bg-gray-50 dark:hover:bg-white/5'}`}
                             title={tab.label}
                         >

@@ -65,6 +65,15 @@ import {
     IconoFlechaArriba, IconoCerrar
 } from './components/Iconos';
 import { obtenerHijosDeEnlace } from './components/navegacion/menuMobileHijos';
+import {
+    esRutaPermitidaParaUsuario,
+    guardarUltimaRutaUsuario,
+    leerRegistroUltimaRuta,
+    obtenerRutaInicioUsuario,
+    resolverRutaInicial,
+} from './utils/navegacion/rutaInicialUsuario';
+
+export { obtenerRutaInicioUsuario };
 
 // Exportado (sin cambiar comportamiento) para poder testear el acordeon mobile de forma
 // aislada -- ver App.BarraLateral.test.tsx. Mismo criterio que ya se usa con las funciones
@@ -411,17 +420,22 @@ const AppLayout: React.FC = () => {
         scrollableContainerRef.current?.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     }, [location.pathname]);
 
-    // Fix persistencia-de-ruta (2026-07-29): guarda la última ruta real visitada para poder
-    // restaurarla en un reinicio total de la app (F5, logout+login, cerrar y reabrir el
-    // navegador -- ver `resolverRutaInicial`/lectura en el Route "/" más abajo). Se guarda acá
-    // (dentro de AppLayout, que SOLO monta para rutas autenticadas del interior de la app) para
-    // que /login, /logout y demás rutas públicas/transitorias nunca se persistan sin necesidad
-    // de listarlas a mano.
+    // Persistencia híbrida de ruta (ventana 24h + hogar por rol): guarda `pathname + search`
+    // por usuario para restaurar incluso la sub-pestaña `?tab=` activa al regresar dentro de
+    // 24h, sin pisar la entrada guardada mientras `RutaInicial` ejecuta el redirect inicial.
+    const usuarioClaveRestauracion = usuario?.id ?? '__anon__';
+    const pendienteRestauracionInicial =
+        Boolean(usuario)
+        && location.pathname === '/'
+        && !location.search
+        && usuarioConRestauracionInicialAplicada !== usuarioClaveRestauracion;
+
     useEffect(() => {
-        if (debePersistirRuta(location.pathname)) {
-            localStorage.setItem(ULTIMA_RUTA_VISITADA_STORAGE_KEY, location.pathname);
-        }
-    }, [location.pathname]);
+        if (!usuario || pendienteRestauracionInicial) return;
+        usuarioConRestauracionInicialAplicada = usuarioClaveRestauracion;
+        const rutaActual = `${location.pathname}${location.search}`;
+        guardarUltimaRutaUsuario(usuario, rutaActual);
+    }, [location.pathname, location.search, pendienteRestauracionInicial, usuario, usuarioClaveRestauracion]);
 
     if (!usuario) return null;
 
@@ -522,95 +536,60 @@ const AppLayout: React.FC = () => {
     );
 };
 
-// Extraída como función pura exportada (antes vivía inline en el JSX de la ruta "/")
-// para que App.routing.test.ts pueda testearla sin renderizar todo el árbol de rutas.
-// Fix tutor-role-end-to-end (2026-07-14) + fix Estudiante (línea de uso más abajo):
-// Tutor/Estudiante (consultores) van a Centro de Estudios como inicio operativo en vez
-// de VistaAdministracion (pantalla de gestión de staff que no deberían ver).
-export function obtenerRutaInicioUsuario(usuario: { rol?: RolUsuario } | null | undefined): string {
-    if (usuario?.rol === RolUsuario.Tutor || usuario?.rol === RolUsuario.Estudiante) {
-        return '/centro-estudios';
+// Trackea por sesión qué usuario ya aplicó su restauración híbrida inicial (ventana 24h +
+// hogar por rol). Permite que, tras aterrizar al inicio, un click posterior en "/" vaya al
+// hogar del rol sin saltar de vuelta a la ruta guardada, y se reinicia al cerrar sesión.
+let usuarioConRestauracionInicialAplicada: string | null = null;
+
+export function reiniciarRestauracionInicialParaTests(): void {
+    usuarioConRestauracionInicialAplicada = null;
+}
+
+export const RutaInicial: React.FC<{ usuario: Usuario | null }> = ({ usuario }) => {
+    const location = ReactRouterDOM.useLocation();
+    const usuarioClave = usuario?.id ?? '__anon__';
+    const rutaHogar = obtenerRutaInicioUsuario(usuario);
+    const puedeAccederARaiz = esRutaPermitidaParaUsuario('/', usuario);
+    const ubicacionActual = `${location.pathname}${location.search}`;
+    const cacheDestinoRef = React.useRef<{ claveEvaluacion: string; destino: string } | null>(null);
+
+    const claveEvaluacion = `${usuarioClave}|${ubicacionActual}|${rutaHogar}|${puedeAccederARaiz ? '1' : '0'}`;
+    if (!cacheDestinoRef.current || cacheDestinoRef.current.claveEvaluacion !== claveEvaluacion) {
+        let destino: string;
+        if (!puedeAccederARaiz) {
+            if (location.search || usuarioConRestauracionInicialAplicada === usuarioClave) {
+                destino = rutaHogar;
+            } else {
+                const registro = leerRegistroUltimaRuta(usuario?.id);
+                destino = resolverRutaInicial(usuario, registro);
+            }
+        } else if (location.search) {
+            destino = ubicacionActual;
+        } else if (usuarioConRestauracionInicialAplicada === usuarioClave) {
+            destino = rutaHogar;
+        } else {
+            const registro = leerRegistroUltimaRuta(usuario?.id);
+            destino = resolverRutaInicial(usuario, registro);
+        }
+        cacheDestinoRef.current = { claveEvaluacion, destino };
     }
-    return '/';
-}
+    const rutaDestino = cacheDestinoRef.current.destino;
 
-// --- Persistencia de la última ruta visitada (fix 2026-07-29) ------------------------
-// Bug reportado: al refrescar la página, cerrar sesión y volver a entrar, o cerrar y
-// reabrir el navegador, el usuario no vuelve a donde estaba -- en el caso observado
-// aterrizaba en /configuracion. Investigación: ese aterrizaje en /configuracion es en
-// muchos casos el GUARD DE ONBOARDING legítimo (líneas ~220-226, más arriba en este
-// archivo), que fuerza a los Admin con onboarding incompleto a /configuracion sin
-// importar la ruta guardada -- eso NO se toca ni se puede saltar acá.
-// El bug real y separado: con HashRouter, cerrar el navegador entero (no solo
-// refrescar) no deja ningún hash en la barra de direcciones, así que la próxima
-// visita cae siempre en el path "/" por defecto -- y ese "/" no tenía memoria de la
-// sección que el usuario venía usando. Se persiste la ruta real en localStorage
-// (sobrevive a un refresh, a un logout/login y a cerrar el navegador -- a diferencia
-// de sessionStorage) y solo se consulta para el caso en que el enrutado aterrizaría en
-// el "/" genérico (ver Route path="/" en AppRoutes, y `resolverRutaInicial` abajo).
-export const ULTIMA_RUTA_VISITADA_STORAGE_KEY = 'tudojang:ultimaRutaVisitada';
-
-// Rutas que nunca son un "destino" real del usuario -- son pasos de autenticación
-// transitorios, así que no deben quedar guardadas como última ruta visitada.
-const RUTAS_NO_PERSISTIBLES = new Set(['/login', '/logout']);
-
-export function debePersistirRuta(pathname: string): boolean {
-    return typeof pathname === 'string' && pathname.length > 0 && !RUTAS_NO_PERSISTIBLES.has(pathname);
-}
-
-// Solo debe restaurar la ultima ruta una vez por carga real de pagina (F5 / reapertura del
-// navegador) -- NO en cada click posterior en "/" durante la misma sesion SPA, porque ese
-// click es una navegacion deliberada del usuario, no un reinicio. Flag de modulo: persiste
-// entre remounts de RutaInicial dentro de la misma sesion, pero se resetea en un reload real.
-let restauracionRutaInicialYaEjecutada = false;
-
-// Pura y testeable (mismo patrón que obtenerRutaInicioUsuario): decide a qué ruta debe
-// aterrizar el usuario cuando el enrutado normal lo mandaría al "/" genérico.
-// - Tutor/Estudiante: sin cambios, siempre van a /centro-estudios (ruta ya "significativa",
-//   no es el caso que este fix cubre).
-// - Resto de roles: si hay una ruta guardada distinta de "/" y persistible, se usa esa en
-//   vez de VistaAdministracion. Si no hay nada guardado (primera visita) o la ruta guardada
-//   no es válida, se mantiene el comportamiento de siempre ("/").
-// Nota de seguridad: si la ruta restaurada ya no es válida para el rol actual (p.ej. quedó
-// guardada /configuracion pero el usuario ya no es Admin), el propio Route de destino tiene
-// su guard de rol y redirige de vuelta -- ver Route path="/configuracion" más abajo. Ese
-// fallback existente es intencional y no se pelea acá.
-export function resolverRutaInicial(
-    usuario: { rol?: RolUsuario } | null | undefined,
-    rutaGuardada: string | null,
-): string {
-    const rutaPorRol = obtenerRutaInicioUsuario(usuario);
-    if (rutaPorRol === '/centro-estudios') return rutaPorRol;
-    if (rutaGuardada && rutaGuardada !== '/' && debePersistirRuta(rutaGuardada)) {
-        return rutaGuardada;
-    }
-    return rutaPorRol;
-}
-
-// Resuelve el Route path="/" leyendo la ruta guardada dentro de un useEffect (no durante el
-// render -- la app corre bajo <React.StrictMode> en index.tsx, que invoca el render de los
-// componentes dos veces en desarrollo; mutar un ref o leer/limpiar localStorage directamente
-// en el render, como en un intento anterior de este fix, produce un resultado distinto entre
-// esa primera invocación descartada y la segunda que sí se comitea, rompiendo la restauración).
-// Se consume (removeItem) la ruta guardada apenas se lee: eso es lo que evita el loop de
-// redirects si la ruta restaurada ya no es válida para el rol actual y su propio Route la
-// rebota de nuevo a "/" (ver resolverRutaInicial) -- en ese rebote, este componente se vuelve a
-// montar pero localStorage ya no tiene nada guardado, así que cae directo en VistaAdministracion.
-const RutaInicial: React.FC<{ usuario: Usuario | null }> = ({ usuario }) => {
-    const navigate = ReactRouterDOM.useNavigate();
     React.useEffect(() => {
-        if (restauracionRutaInicialYaEjecutada) return;
-        restauracionRutaInicialYaEjecutada = true;
-        const rutaGuardada = window.localStorage.getItem(ULTIMA_RUTA_VISITADA_STORAGE_KEY);
-        if (rutaGuardada) {
-            window.localStorage.removeItem(ULTIMA_RUTA_VISITADA_STORAGE_KEY);
+        usuarioConRestauracionInicialAplicada = usuarioClave;
+        if (rutaDestino === '/' && !location.search && puedeAccederARaiz) {
+            guardarUltimaRutaUsuario(usuario, '/');
         }
-        const rutaInicial = resolverRutaInicial(usuario, rutaGuardada);
-        if (rutaInicial !== '/') {
-            navigate(rutaInicial, { replace: true });
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [usuario, usuarioClave, rutaDestino, location.search, puedeAccederARaiz]);
+
+    if (!puedeAccederARaiz) {
+        const destinoSeguro = rutaDestino === '/' ? rutaHogar : rutaDestino;
+        return <ReactRouterDOM.Navigate to={destinoSeguro !== ubicacionActual ? destinoSeguro : rutaHogar} replace />;
+    }
+
+    if (rutaDestino !== '/' && rutaDestino !== ubicacionActual) {
+        return <ReactRouterDOM.Navigate to={rutaDestino} replace />;
+    }
     return <VistaAdministracion />;
 };
 
@@ -669,6 +648,12 @@ const AppRoutes: React.FC = () => {
     const { usuario, cargandoSesion } = useAuth();
     const { tenant } = useTenant();
     const [appDebug, setAppDebug] = React.useState('App Iniciada');
+
+    React.useEffect(() => {
+        if (!usuario) {
+            usuarioConRestauracionInicialAplicada = null;
+        }
+    }, [usuario]);
 
     // Detección SÍNCRONA del callback OAuth de Drive (antes de cualquier return condicional,
     // para no romper el orden de hooks -> minified React error #310, ya sufrido antes en este
@@ -820,11 +805,9 @@ const AppRoutes: React.FC = () => {
                     path="/login"
                     element={usuario ? (
                         <ReactRouterDOM.Navigate
-                            to={usuario.rol === RolUsuario.Tutor
-                                ? "/mi-perfil"
-                                : (tenant && (tenant.onboardingStep || 0) < 5 && usuario.rol === RolUsuario.Admin
-                                    ? "/configuracion"
-                                    : "/")
+                            to={tenant && (tenant.onboardingStep || 0) < 5 && usuario.rol === RolUsuario.Admin
+                                ? "/configuracion"
+                                : "/"
                             }
                             replace
                         />

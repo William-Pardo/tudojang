@@ -11,7 +11,7 @@ import { useEstudiantes, useConfiguracion } from '../context/DataContext';
 import { EstadoPago } from '../tipos';
 import PanelValidacionPagos from '../components/Pagos/PanelValidacionPagos';
 import HistorialValidaciones from '../components/Pagos/HistorialValidaciones';
-import { resolverTabInicial } from '../utils/navegacion/resolverTabInicial';
+import { resolverTabInicial, sincronizarTabEnUrl } from '../utils/navegacion/resolverTabInicial';
 import PanelIndicadoresEstudiante from '../components/academico/PanelIndicadoresEstudiante';
 
 type AdminTab = 'resumen' | 'tesoreria' | 'horarios' | 'validar' | 'historial' | 'analisis' | 'indicadores';
@@ -22,19 +22,23 @@ type AdminTab = 'resumen' | 'tesoreria' | 'horarios' | 'validar' | 'historial' |
 const ADMIN_TAB_IDS: readonly AdminTab[] = ['resumen', 'tesoreria', 'validar', 'historial', 'horarios', 'analisis', 'indicadores'];
 
 const VistaAdministracion: React.FC = () => {
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     const [activeTab, setActiveTab] = useState<AdminTab>(() =>
         resolverTabInicial(ADMIN_TAB_IDS, searchParams.get('tab'), 'resumen')
     );
+    const seleccionarTab = (tab: AdminTab) => {
+        setActiveTab(tab);
+        sincronizarTabEnUrl(setSearchParams, tab, searchParams);
+    };
     // Bug reportado en vivo: el useState de arriba solo lee `?tab=` al MONTAR. Como esta
     // vista suele ya estar montada (ruta "/", entrada por defecto de varios roles), tocar un
     // subitem del acordeon mobile que apunta aca (ej. "/?tab=validar") no remonta el
     // componente -- sin este efecto, `activeTab` nunca se actualizaba y el deep-link no hacia
     // nada (siempre quedaba en la pestaña con la que se monto la primera vez).
     useEffect(() => {
-        const tab = searchParams.get('tab');
-        if (tab && (ADMIN_TAB_IDS as readonly string[]).includes(tab) && tab !== activeTab) {
-            setActiveTab(tab as AdminTab);
+        const tab = resolverTabInicial(ADMIN_TAB_IDS, searchParams.get('tab'), 'resumen');
+        if (tab !== activeTab) {
+            setActiveTab(tab);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [searchParams]);
@@ -108,7 +112,7 @@ const VistaAdministracion: React.FC = () => {
                     {tabs.map(tab => (
                         <button
                             key={tab.id}
-                            onClick={() => setActiveTab(tab.id as AdminTab)}
+                            onClick={() => seleccionarTab(tab.id as AdminTab)}
                             className={`flex-shrink-0 flex items-center justify-center gap-3 px-6 py-4 md:px-8 md:py-3 rounded-[1.5rem] text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === tab.id
                                 ? 'bg-tkd-dark text-white shadow-xl scale-[1.01] md:scale-[1.03] z-10'
                                 : 'text-gray-400 hover:text-tkd-blue hover:bg-gray-50 dark:hover:bg-white/5'

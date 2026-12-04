@@ -17,7 +17,7 @@ import BibliotecaView from './admin/BibliotecaView';
 import PanelMetricasEstudiantes from '../components/academico/PanelMetricasEstudiantes';
 import { db, isFirebaseConfigured } from '../firebase/config';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { resolverTabInicial } from '../utils/navegacion/resolverTabInicial';
+import { resolverTabInicial, sincronizarTabEnUrl } from '../utils/navegacion/resolverTabInicial';
 import { driveService } from '../services/storage/driveService';
 
 type TabGestion = 'flujo' | 'metricas';
@@ -47,7 +47,7 @@ const pasosCentroEstudios = [
 const CentroEstudios: React.FC = () => {
   const { usuario } = useAuth();
   const { configClub } = useConfiguracion();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   // Movido antes del useState de `tabGestion` (originalmente vivia mas abajo, junto a
   // `actualizarEstadoBiblioteca`) porque el nuevo inicializador de `tabGestion` lo necesita
   // para forzar 'flujo' cuando el rol no puede gestionar jornadas, sin importar `?tab=`
@@ -67,17 +67,21 @@ const CentroEstudios: React.FC = () => {
   const [tabGestion, setTabGestion] = React.useState<TabGestion>(() =>
     !puedeGestionarJornadas ? 'flujo' : resolverTabInicial(CENTRO_ESTUDIOS_TAB_IDS, searchParams.get('tab'), 'flujo')
   );
+  const seleccionarTabGestion = (tab: TabGestion) => {
+    setTabGestion(tab);
+    sincronizarTabEnUrl(setSearchParams, tab, searchParams);
+  };
   // Bug reportado en vivo: el useState de arriba solo lee `?tab=` al MONTAR -- si esta vista
   // ya estaba montada, tocar otro subitem del acordeon mobile (mismo "/centro-estudios",
   // distinto ?tab=) no la remonta, y `tabGestion` nunca se actualizaba.
   React.useEffect(() => {
     if (!puedeGestionarJornadas) return;
-    const tab = searchParams.get('tab');
-    if (tab && (CENTRO_ESTUDIOS_TAB_IDS as readonly string[]).includes(tab) && tab !== tabGestion) {
-      setTabGestion(tab as TabGestion);
+    const tab = resolverTabInicial(CENTRO_ESTUDIOS_TAB_IDS, searchParams.get('tab'), 'flujo');
+    if (tab !== tabGestion) {
+      setTabGestion(tab);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+  }, [searchParams, puedeGestionarJornadas]);
   const [estudianteResueltoId, setEstudianteResueltoId] = React.useState<string | null>(null);
   const [estudianteResueltoNombre, setEstudianteResueltoNombre] = React.useState<string | null>(null);
   const [estadoBiblioteca, setEstadoBiblioteca] = React.useState({
@@ -251,7 +255,7 @@ const CentroEstudios: React.FC = () => {
               aria-selected={tabGestion === 'flujo'}
               id="tab-flujo"
               aria-controls="panel-flujo"
-              onClick={() => setTabGestion('flujo')}
+              onClick={() => seleccionarTabGestion('flujo')}
               className={`flex-shrink-0 flex items-center justify-center gap-3 px-6 py-4 md:py-3 rounded-[1.5rem] text-[10px] font-black uppercase tracking-widest transition-all ${
                 tabGestion === 'flujo'
                   ? 'bg-tkd-dark text-white shadow-xl scale-[1.01] md:scale-[1.03] z-10'
@@ -266,7 +270,7 @@ const CentroEstudios: React.FC = () => {
               aria-selected={tabGestion === 'metricas'}
               id="tab-metricas"
               aria-controls="panel-metricas"
-              onClick={() => setTabGestion('metricas')}
+              onClick={() => seleccionarTabGestion('metricas')}
               className={`flex-shrink-0 flex items-center justify-center gap-3 px-6 py-4 md:py-3 rounded-[1.5rem] text-[10px] font-black uppercase tracking-widest transition-all ${
                 tabGestion === 'metricas'
                   ? 'bg-tkd-dark text-white shadow-xl scale-[1.01] md:scale-[1.03] z-10'

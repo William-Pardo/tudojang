@@ -30,7 +30,7 @@ import { optimizarImagenBase64 } from '../utils/imageProcessor';
 import Loader from '../components/Loader';
 import GestionGruposEntrenamiento from '../components/configuracion/GestionGruposEntrenamiento';
 import { calcularCapacidad } from '../utils/facturacion';
-import { resolverTabInicial } from '../utils/navegacion/resolverTabInicial';
+import { resolverTabInicial, sincronizarTabEnUrl } from '../utils/navegacion/resolverTabInicial';
 
 // --- SUB-COMPONENTES DE CONFIGURACIÓN ---
 
@@ -311,7 +311,7 @@ const VistaConfiguracion: React.FC = () => {
     const { estudiantes } = useEstudiantes();
     const { sedes, sedesVisibles, totalSedesActivas, eliminarSede, agregarSede, actualizarSede } = useSedes();
     const { mostrarNotificacion } = useNotificacion();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
 
     // Ids validos para el deep-link `?tab=` del acordeon mobile (ver
     // components/navegacion/menuMobileHijos.tsx::hijosConfiguracion). Sin guard de wizard
@@ -322,13 +322,17 @@ const VistaConfiguracion: React.FC = () => {
     const [activeTab, setActiveTab] = useState<'branding' | 'equipo' | 'sedes' | 'programas' | 'grupos' | 'alertas' | 'accesos' | 'licencia'>(() =>
         resolverTabInicial(CONFIG_TAB_IDS, searchParams.get('tab'), 'branding')
     );
+    const seleccionarTab = (tab: typeof activeTab) => {
+        setActiveTab(tab);
+        sincronizarTabEnUrl(setSearchParams, tab, searchParams);
+    };
     // Bug reportado en vivo: el useState de arriba solo lee `?tab=` al MONTAR -- si esta vista
     // ya estaba montada, tocar otro subitem del acordeon mobile (mismo "/configuracion",
     // distinto ?tab=) no la remonta, y `activeTab` nunca se actualizaba.
     useEffect(() => {
-        const tab = searchParams.get('tab');
-        if (tab && (CONFIG_TAB_IDS as readonly string[]).includes(tab) && tab !== activeTab) {
-            setActiveTab(tab as typeof activeTab);
+        const tab = resolverTabInicial(CONFIG_TAB_IDS, searchParams.get('tab'), 'branding');
+        if (tab !== activeTab) {
+            setActiveTab(tab);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [searchParams]);
@@ -624,7 +628,7 @@ const VistaConfiguracion: React.FC = () => {
                             .map(tab => (
                             <button
                                 key={tab.id}
-                                onClick={() => setActiveTab(tab.id as any)}
+                                onClick={() => seleccionarTab(tab.id as any)}
                                 className={`flex-shrink-0 flex items-center justify-center gap-3 px-5 py-4 md:px-7 md:py-3 rounded-[1.5rem] text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === tab.id ? 'bg-tkd-dark text-white shadow-xl scale-[1.01] md:scale-[1.03] z-10' : 'text-gray-400 hover:text-tkd-blue hover:bg-gray-50 dark:hover:bg-white/5'}`}
                             >
                                 <tab.icon className={`w-[30px] h-[30px] md:w-6 md:h-6 ${tab.iconScale || ''} ${activeTab === tab.id ? 'text-tkd-red' : ''}`} />
