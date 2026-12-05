@@ -87,3 +87,100 @@ test('una sesion autenticada tiene prioridad sobre ?club= en la URL', async () =
     expect(screen.getByTestId('sonda').textContent).toContain('Mi Propio Club');
     expect(buscarTenantPorSlug).not.toHaveBeenCalled();
 });
+
+test('al restaurar sesion sobre tenant generico inicial, oculta PLATFORM_INIT_PENDING hasta resolver el club real', async () => {
+    useAuthMock.mockReturnValue({ usuario: null });
+    let resolverConfig!: (valor: any) => void;
+    obtenerConfiguracionClub.mockImplementation(() => new Promise((resolve) => {
+        resolverConfig = resolve;
+    }));
+
+    const { rerender } = renderConRuta('/estudiantes?tab=carnets');
+    await waitFor(() => expect(screen.getByTestId('sonda').textContent).toContain('PLATFORM_INIT_PENDING'));
+
+    // Al autenticarse en F5/reapertura, NO debe renderizar PLATFORM_INIT_PENDING ni un frame mientras consulta Firestore
+    useAuthMock.mockReturnValue({ usuario: { tenantId: 'tnt-real' } });
+    rerender(
+        <MemoryRouter initialEntries={['/estudiantes?tab=carnets']}>
+            <BrandingProvider>
+                <Sonda />
+            </BrandingProvider>
+        </MemoryRouter>
+    );
+
+    expect(screen.queryByTestId('sonda')).not.toBeInTheDocument();
+
+    resolverConfig({
+        tenantId: 'tnt-real', nombreClub: 'Academia Real', estadoSuscripcion: 'activo', fechaVencimiento: '2099-01-01', onboardingStep: 5,
+    });
+
+    await waitFor(() => expect(screen.getByTestId('sonda')).toBeInTheDocument());
+    expect(screen.getByTestId('sonda').textContent).toContain('Academia Real / tnt-real');
+});
+
+test('con fixture Cypress E2E y usuario autenticado no queda atrapado en Sincronizando', async () => {
+    (window as any).Cypress = true;
+    (window as any).__TUDOJANG_E2E_TENANT__ = {
+        tenantId: 'tnt-e2e',
+        nombreClub: 'Club E2E',
+    };
+    useAuthMock.mockReturnValue({ usuario: { tenantId: 'tnt-e2e' } });
+
+    try {
+        renderConRuta('/');
+        await waitFor(() => expect(screen.getByTestId('sonda')).toBeInTheDocument());
+        expect(screen.getByTestId('sonda').textContent).toContain('Club E2E / tnt-e2e');
+        expect(obtenerConfiguracionClub).not.toHaveBeenCalled();
+    } finally {
+        delete (window as any).Cypress;
+        delete (window as any).__TUDOJANG_E2E_TENANT__;
+    }
+});
+
+test('ignora respuestas tardias de un tenantId anterior al cambiar de cuenta y resuelve fallback ante error', async () => {
+    let resolverPrimero!: (valor: any) => void;
+    let resolverSegundo!: (valor: any) => void;
+    obtenerConfiguracionClub
+        .mockImplementationOnce(() => new Promise((resolve) => { resolverPrimero = resolve; }))
+        .mockImplementationOnce(() => new Promise((resolve) => { resolverSegundo = resolve; }))
+        .mockRejectedValueOnce(new Error('network down'));
+
+    useAuthMock.mockReturnValue({ usuario: { tenantId: 'tnt-uno' } });
+    const { rerender } = renderConRuta('/');
+
+    useAuthMock.mockReturnValue({ usuario: { tenantId: 'tnt-dos' } });
+    rerender(
+        <MemoryRouter initialEntries={['/']}>
+            <BrandingProvider>
+                <Sonda />
+            </BrandingProvider>
+        </MemoryRouter>
+    );
+
+    resolverSegundo({
+        tenantId: 'tnt-dos', nombreClub: 'Club Dos', estadoSuscripcion: 'activo', fechaVencimiento: '2099-01-01',
+    });
+    await waitFor(() => expect(screen.getByTestId('sonda').textContent).toContain('Club Dos / tnt-dos'));
+
+    // Una respuesta vieja que llega después no debe pisar al tenant actual ni bloquear la UI
+    resolverPrimero({
+        tenantId: 'tnt-uno', nombreClub: 'Club Uno Viejo', estadoSuscripcion: 'activo', fechaVencimiento: '2099-01-01',
+    });
+    expect(screen.getByTestId('sonda').textContent).toContain('Club Dos / tnt-dos');
+
+    // Si falla obtenerConfiguracionClub, cae al fallback sin quedarse colgado en Sincronizando
+    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+        useAuthMock.mockReturnValue({ usuario: { tenantId: 'tnt-fallo' } });
+        rerender(
+            <MemoryRouter initialEntries={['/']}>
+                <BrandingProvider>
+                    <Sonda />
+                </BrandingProvider>
+            </MemoryRouter>
+        );
+        await waitFor(() => expect(screen.getByTestId('sonda').textContent).toContain('PLATFORM_INIT_PENDING'));
+    } finally {
+        consoleErrorSpy.mockRestore();
+    }
+});

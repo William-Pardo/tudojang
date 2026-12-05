@@ -387,6 +387,7 @@ export const BarraLateral: React.FC<{ estaAbierta: boolean; onCerrar: () => void
 
 const AppLayout: React.FC = () => {
     const { usuario, logout } = useAuth();
+    const { tenant, estaCargado } = useTenant();
     const { puntos, heatmapActivo } = useAnalytics();
     const { suspendido, cargando: cargandoLicencia } = useEstadoLicencia();
     const { mostrarNotificacion } = useNotificacion();
@@ -422,7 +423,15 @@ const AppLayout: React.FC = () => {
 
     // Persistencia híbrida de ruta (ventana 24h + hogar por rol): guarda `pathname + search`
     // por usuario para restaurar incluso la sub-pestaña `?tab=` activa al regresar dentro de
-    // 24h, sin pisar la entrada guardada mientras `RutaInicial` ejecuta el redirect inicial.
+    // 24h, sin pisar la entrada guardada mientras `RutaInicial` ejecuta el redirect inicial o
+    // mientras el tenant placeholder sigue cargando.
+    const esSuperAdmin = usuario?.email.toLowerCase() === 'aliantlab@gmail.com';
+    const tenantEsPlaceholder = !tenant || tenant.tenantId === 'PLATFORM_INIT_PENDING';
+    const requiereOnboardingAdmin =
+        !tenantEsPlaceholder
+        && (tenant.onboardingStep || 0) < 5
+        && !esSuperAdmin
+        && usuario?.rol === RolUsuario.Admin;
     const usuarioClaveRestauracion = usuario?.id ?? '__anon__';
     const pendienteRestauracionInicial =
         Boolean(usuario)
@@ -431,16 +440,22 @@ const AppLayout: React.FC = () => {
         && usuarioConRestauracionInicialAplicada !== usuarioClaveRestauracion;
 
     useEffect(() => {
-        if (!usuario || pendienteRestauracionInicial) return;
+        if (!usuario || pendienteRestauracionInicial || !estaCargado || tenantEsPlaceholder || requiereOnboardingAdmin) return;
         usuarioConRestauracionInicialAplicada = usuarioClaveRestauracion;
         const rutaActual = `${location.pathname}${location.search}`;
         guardarUltimaRutaUsuario(usuario, rutaActual);
-    }, [location.pathname, location.search, pendienteRestauracionInicial, usuario, usuarioClaveRestauracion]);
+    }, [
+        estaCargado,
+        location.pathname,
+        location.search,
+        pendienteRestauracionInicial,
+        requiereOnboardingAdmin,
+        tenantEsPlaceholder,
+        usuario,
+        usuarioClaveRestauracion,
+    ]);
 
     if (!usuario) return null;
-
-    const { tenant, estaCargado } = useTenant();
-    const esSuperAdmin = usuario?.email.toLowerCase() === 'aliantlab@gmail.com';
 
     // SPINNER DE CARGA INICIAL
     if (!estaCargado) {
@@ -453,8 +468,8 @@ const AppLayout: React.FC = () => {
 
     // ONBOARDING GUARD: Si el club no ha terminado configuración obligatoria
     // Paso 5 = Completo. Si es menor, y es Admin, forzar Configuración.
-    // Si no es Admin, mostrar pantalla de espera.
-    if (tenant && (tenant.onboardingStep || 0) < 5 && !esSuperAdmin) {
+    // Nunca evaluar contra el placeholder PLATFORM_INIT_PENDING mientras el tenant real carga.
+    if (!tenantEsPlaceholder && (tenant.onboardingStep || 0) < 5 && !esSuperAdmin) {
         if (usuario.rol === RolUsuario.Admin) {
             // Si el Admin intenta ir a otro lado, redirigir a config
             if (location.pathname !== '/configuracion') {
@@ -805,7 +820,7 @@ const AppRoutes: React.FC = () => {
                     path="/login"
                     element={usuario ? (
                         <ReactRouterDOM.Navigate
-                            to={tenant && (tenant.onboardingStep || 0) < 5 && usuario.rol === RolUsuario.Admin
+                            to={tenant && tenant.tenantId !== 'PLATFORM_INIT_PENDING' && (tenant.onboardingStep || 0) < 5 && usuario.rol === RolUsuario.Admin
                                 ? "/configuracion"
                                 : "/"
                             }

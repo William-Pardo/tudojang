@@ -1,6 +1,6 @@
 
 // components/BrandingProvider.tsx
-import React, { useEffect, useState, createContext, useContext } from 'react';
+import React, { useEffect, useState, createContext, useContext, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { buscarTenantPorSlug, obtenerConfiguracionClub } from '../servicios/configuracionApi';
 import type { ConfiguracionClub } from '../tipos';
@@ -31,10 +31,15 @@ const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ children })
     const clubParam = searchParams.get('club');
     const [tenant, setTenant] = useState<ConfiguracionClub | null>(null);
     const [estado, setEstado] = useState<'cargando' | 'error' | 'vencido' | 'ok'>('cargando');
+    const [tenantResueltoUsuarioId, setTenantResueltoUsuarioId] = useState<string | null>(null);
     const [bypassDev, setBypassDev] = useState(false);
     const [mensajeError, setMensajeError] = useState('');
+    const solicitudCargaRef = useRef(0);
 
     const cargarTenant = async () => {
+        const solicitudId = ++solicitudCargaRef.current;
+        const solicitudVigente = () => solicitudId === solicitudCargaRef.current;
+
         const fixtureCypress = typeof window !== 'undefined' && (window as any).Cypress
             ? (window as any).__TUDOJANG_E2E_TENANT__
             : null;
@@ -48,6 +53,7 @@ const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ children })
             aplicarEstilos(config);
             setTenant(config);
             setEstado('ok');
+            setTenantResueltoUsuarioId(usuario?.tenantId ?? null);
             return;
         }
 
@@ -55,13 +61,19 @@ const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ children })
         if (usuario?.tenantId) {
             try {
                 const config = await obtenerConfiguracionClub(usuario.tenantId);
+                if (!solicitudVigente()) return;
                 aplicarEstilos(config);
                 validarSuscripcion(config);
+                setTenantResueltoUsuarioId(usuario.tenantId);
                 return;
             } catch (err) {
+                if (!solicitudVigente()) return;
                 console.error("[BrandingProvider] Error cargando config por usuario:", err);
+                setTenantResueltoUsuarioId(usuario.tenantId);
                 // Si falla, seguimos con la lógica de slug como fallback
             }
+        } else {
+            setTenantResueltoUsuarioId(null);
         }
 
         // Fix de raiz (2026-08-10): un link publico (censo, evento, firma, inscripcion,
@@ -78,6 +90,7 @@ const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ children })
         if (clubParam) {
             try {
                 const config = await buscarTenantPorSlug(clubParam);
+                if (!solicitudVigente()) return;
                 if (config) {
                     aplicarEstilos(config);
                     setTenant(config);
@@ -87,6 +100,7 @@ const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ children })
                     setMensajeError(`Academia "${clubParam}" no registrada.`);
                 }
             } catch (e) {
+                if (!solicitudVigente()) return;
                 setEstado('error');
                 setMensajeError("Error de conexión.");
             }
@@ -106,6 +120,7 @@ const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ children })
 
         try {
             const config = await buscarTenantPorSlug(slug);
+            if (!solicitudVigente()) return;
             if (!config) {
                 setEstado('error');
                 setMensajeError(`Academia "${slug}" no registrada.`);
@@ -114,6 +129,7 @@ const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ children })
             aplicarEstilos(config);
             validarSuscripcion(config);
         } catch (e) {
+            if (!solicitudVigente()) return;
             setEstado('error');
             setMensajeError("Error de conexión.");
         }
@@ -159,6 +175,9 @@ const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ children })
     };
 
     useEffect(() => {
+        if (usuario?.tenantId && tenantResueltoUsuarioId !== usuario.tenantId) {
+            setEstado('cargando');
+        }
         cargarTenant();
     }, [usuario?.tenantId, clubParam]);
 
@@ -167,7 +186,12 @@ const BrandingProvider: React.FC<{ children: React.ReactNode }> = ({ children })
     // `estado` para respetar las reglas de hooks (los early returns de abajo son posteriores).
     usePwaInstallBranding(tenant);
 
-    if (estado === 'cargando') return <div className="h-screen flex items-center justify-center bg-tkd-dark"><Loader texto="Sincronizando..." /></div>;
+    // Evita exponer CONFIGURACION_CLUB_POR_DEFECTO (onboardingStep: 0) en el frame transitorio
+    // entre que Firebase Auth resuelve al usuario y obtenerConfiguracionClub responde.
+    const esperandoTenantUsuario = Boolean(usuario?.tenantId) && tenantResueltoUsuarioId !== usuario?.tenantId;
+    if (estado === 'cargando' || esperandoTenantUsuario) {
+        return <div className="h-screen flex items-center justify-center bg-tkd-dark"><Loader texto="Sincronizando..." /></div>;
+    }
 
     if (estado === 'error') return (
         <div className="h-screen flex flex-col items-center justify-center bg-tkd-dark p-6 text-center">
