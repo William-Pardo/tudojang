@@ -21,7 +21,7 @@ function firestoreFake() {
       docs: [...documents.entries()].filter(([key, data]) => key.startsWith(path + '/')
         && !key.slice(path.length + 1).includes('/')
         && filters.every(([field, value]) => data[field] === value))
-        .slice(0, cap).map(([key, data]) => ({ data: () => data, id: key.split('/').at(-1) })),
+        .slice(0, cap).map(([key, data]) => ({ data: () => data, id: key.split('/').at(-1), ref: ref(key) })),
     }),
     set: async (data) => documents.set(path, data),
   });
@@ -166,4 +166,67 @@ test('a jornada-bound assignment requires its canonical active enrollment withou
   firestore.seed('tenants/tenant-1/jornadas/jornada-1', { ejecucionProgramaId: 'execution-1' });
   firestore.seed('tenants/tenant-1/ejecucionesPrograma/execution-1/inscripciones/student-1', { estado: 'activa' });
   assert.equal((await submit(submitInput(), student())).assignmentId, 'assignment-1');
+});
+
+const grader = (uid = 'teacher-1', rol = 'Maestro') => ({
+  auth: { uid, token: { tenantId: 'tenant-1', rol } },
+});
+const scope = { tenantId: 'tenant-1', quizId: 'quiz-1', assignmentId: 'assignment-1' };
+
+async function pendingAttempt(firestore, key = 'grading') {
+  seedAttemptData(firestore);
+  firestore.seed('tenants/tenant-1/jornadas/class-1', { tenantId: 'tenant-1', instructorId: 'teacher-1', ejecucionProgramaId: 'execution-1' });
+  firestore.seed('tenants/tenant-1/ejecucionesPrograma/execution-1/inscripciones/student-1', { estado: 'activa' });
+  firestore.seed('tenants/tenant-1/asignaciones/assignment-1', { ...assignment, jornadaId: 'class-1' });
+  return require('./quizzes').crearServicioSubmitQuizAttempt({ firestore })(submitInput(key), student());
+}
+
+test('manual grading lists and updates only an assigned instructor class and exact quiz assignment', async () => {
+  const firestore = firestoreFake();
+  const attempt = await pendingAttempt(firestore);
+  const { crearServicioListPendingQuizAnswers, crearServicioGradeQuizAnswer } = require('./quizzes');
+  const list = crearServicioListPendingQuizAnswers({ firestore });
+  const grade = crearServicioGradeQuizAnswer({ firestore });
+  const request = { ...scope, attemptId: attempt.attemptId, answerId: 'open-1', points: 3 };
+
+  await assert.rejects(() => list(scope, grader('other')), { code: 'permission-denied' });
+  await assert.rejects(() => grade({ ...request, assignmentId: 'other' }, grader()), { code: 'permission-denied' });
+  assert.deepEqual(await list(scope, grader()), { answers: [{
+    attemptId: attempt.attemptId, answerId: 'open-1', studentId: 'student-1',
+    prompt: 'Explain', value: 'Written answer', maxPoints: 5,
+  }] });
+  assert.deepEqual(await grade(request, grader()), {
+    ...attempt, score: 5, status: 'manual_graded', pendingGrading: false,
+  });
+});
+
+test('manual grading uses submitted evidence after the bank changes and caps points', async () => {
+  const firestore = firestoreFake();
+  const attempt = await pendingAttempt(firestore);
+  const { crearServicioListPendingQuizAnswers, crearServicioGradeQuizAnswer } = require('./quizzes');
+  const list = crearServicioListPendingQuizAnswers({ firestore });
+  const grade = crearServicioGradeQuizAnswer({ firestore });
+  const request = { ...scope, attemptId: attempt.attemptId, answerId: 'open-1', points: 5 };
+  firestore.seed('tenants/tenant-1/quizzes/quiz-1', { preguntas: [] });
+
+  assert.equal((await list(scope, grader())).answers[0].prompt, 'Explain');
+  await assert.rejects(() => grade({ ...request, points: 6 }, grader()), { code: 'invalid-argument' });
+  assert.equal((await grade(request, grader())).score, 7);
+});
+
+test('manual grading finalizes pending metrics once and rejects replayed grading', async () => {
+  const firestore = firestoreFake();
+  const attempt = await pendingAttempt(firestore);
+  const { crearServicioGradeQuizAnswer } = require('./quizzes');
+  const grade = crearServicioGradeQuizAnswer({ firestore });
+  const request = { ...scope, attemptId: attempt.attemptId, answerId: 'open-1', points: 4 };
+
+  await grade(request, grader());
+  const metrics = structuredClone(firestore.read('tenants/tenant-1/quizMetrics/assignment-1'));
+  await assert.rejects(() => grade(request, grader()), { code: 'invalid-argument' });
+  assert.deepEqual(firestore.read('tenants/tenant-1/quizMetrics/assignment-1'), metrics);
+  assert.deepEqual(metrics, {
+    assignmentId: 'assignment-1', latestScore: 6, totalAttempts: 1,
+    completedAttempts: 1, pendingGrading: 0, completionState: 'completed', updatedAt: metrics.updatedAt,
+  });
 });
