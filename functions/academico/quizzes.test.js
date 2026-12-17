@@ -8,15 +8,27 @@ const QUESTIONS = [
 
 function firestoreFake() {
   const documents = new Map();
-  const ref = (path) => ({
+  const ref = (path, filters = [], cap = Infinity) => ({
     collection: (name) => ref(`${path}/${name}`),
     doc: (id) => ref(`${path}/${id}`),
-    get: async () => ({ exists: documents.has(path), data: () => documents.get(path) }),
+    where: (field, operator, value) => {
+      assert.equal(operator, '==');
+      return ref(path, [...filters, [field, value]], cap);
+    },
+    limit: (size) => ref(path, filters, size),
+    get: async () => ({
+      exists: documents.has(path), data: () => documents.get(path),
+      docs: [...documents.entries()].filter(([key, data]) => key.startsWith(path + '/')
+        && !key.slice(path.length + 1).includes('/')
+        && filters.every(([field, value]) => data[field] === value))
+        .slice(0, cap).map(([key, data]) => ({ data: () => data, id: key.split('/').at(-1) })),
+    }),
     set: async (data) => documents.set(path, data),
   });
   return {
     collection: (name) => ref(name),
-    runTransaction: async (work) => work({ set: (target, data) => target.set(data) }),
+    runTransaction: async (work) => work({ get: (target) => target.get(), set: (target, data) => target.set(data) }),
+    seed: (path, data) => data === null ? documents.delete(path) : documents.set(path, data),
     read: (path) => documents.get(path),
     paths: (fragment) => [...documents.keys()].filter((path) => path.includes(fragment)),
   };
@@ -63,4 +75,95 @@ test('publishQuiz rejects invalid content and unauthorized authors without writi
 
   assert.deepEqual(firestore.paths('/recursos/'), []);
   assert.deepEqual(firestore.paths('/quizzes/'), []);
+});
+
+const activeProfile = { tenantId: 'tenant-1', authUid: 'student-1', grupo: 'Infantil', grado: 'Blanco', estadoMatricula: 'activo' };
+const assignment = { tenantId: 'tenant-1', recursoId: 'quiz-1', estado: 'publicada', fechaApertura: '2026-12-01', destinatario: { tipo: 'estudiante', estudianteIds: ['student-1'] } };
+const submitInput = (key = 'one') => ({
+  tenantId: 'tenant-1', quizId: 'quiz-1', assignmentId: 'assignment-1', studentId: 'student-1', idempotencyKey: key,
+  answers: [{ questionId: 'mc-1', value: 'B' }, { questionId: 'open-1', value: 'Written answer' }],
+});
+
+function seedAttemptData(firestore) {
+  firestore.seed('estudiantes/student-1', activeProfile);
+  firestore.seed('tenants/tenant-1/quizzes/quiz-1', { preguntas: QUESTIONS });
+  firestore.seed('tenants/tenant-1/asignaciones/assignment-1', { ...assignment, creadoPorUid: 'teacher-1' });
+}
+
+test('student read requires the authorized assignment and hides answer keys', async () => {
+  const firestore = firestoreFake();
+  firestore.seed('estudiantes/student-1', activeProfile);
+  firestore.seed('tenants/tenant-1/asignaciones/assignment-1', assignment);
+  firestore.seed('tenants/tenant-1/quizzes/quiz-1', { preguntas: [{ enunciado: 'Legacy', opciones: ['A', 'B'], respuestaCorrecta: 'B' }] });
+  const read = require('./quizzes').crearServicioObtenerQuizEstudiante({ firestore, now: () => '2026-12-15T00:00:00.000Z' });
+  const input = { tenantId: 'tenant-1', recursoId: 'quiz-1', assignmentId: 'assignment-1', studentId: 'student-1' };
+  assert.deepEqual(await read(input, student()), {
+    preguntas: [{ id: 'question-1', type: 'multiple-choice', enunciado: 'Legacy', opciones: ['A', 'B'], points: 1 }],
+  });
+  await assert.rejects(() => read({ ...input, assignmentId: 'missing' }, student()), { code: 'permission-denied' });
+  firestore.seed('tenants/tenant-1/asignaciones/assignment-1', { ...assignment, recursoId: 'other-quiz' });
+  await assert.rejects(() => read(input, student()), { code: 'permission-denied' });
+});
+
+test('student submission snapshots grading, retries safely, and limits attempts per assignment', async () => {
+  const firestore = firestoreFake(); seedAttemptData(firestore);
+  const submit = require('./quizzes').crearServicioSubmitQuizAttempt({ firestore, now: () => '2026-12-15T00:00:00.000Z' });
+  const first = await submit(submitInput(), student());
+  assert.deepEqual(first, { attemptId: 'attempt-student-1-one', assignmentId: 'assignment-1', score: 2, maxScore: 7, status: 'pending', pendingGrading: true });
+  assert.deepEqual(firestore.read('tenants/tenant-1/quizzes/quiz-1/attempts/attempt-student-1-one/answers/open-1'), {
+    questionId: 'open-1', value: 'Written answer', prompt: 'Explain', maxPoints: 5, awardedPoints: 0, status: 'pending',
+  });
+  assert.deepEqual(await submit({ ...submitInput(), answers: [] }, student()), first);
+  await submit(submitInput('two'), student());
+  await assert.rejects(() => submit(submitInput('three'), student()), { code: 'resource-exhausted' });
+  assert.equal(firestore.read('tenants/tenant-1/quizMetrics/assignment-1').totalAttempts, 2);
+});
+
+test('student submission enforces linked-profile eligibility, tenant isolation, and strict complete answers', async () => {
+  const submit = async (mutate, input = submitInput(), context = student()) => {
+    const firestore = firestoreFake(); seedAttemptData(firestore); mutate(firestore);
+    return assert.rejects(() => require('./quizzes').crearServicioSubmitQuizAttempt({ firestore })(input, context), { code: 'permission-denied' });
+  };
+  await submit((db) => db.seed('estudiantes/student-1', { ...activeProfile, authUid: 'other-user' }));
+  await submit((db) => db.seed('tenants/tenant-1/asignaciones/assignment-1', { ...assignment, destinatario: { tipo: 'grupo', grupo: 'Other' } }));
+  await submit(() => {}, { ...submitInput(), tenantId: 'tenant-2' });
+  const firestore = firestoreFake(); seedAttemptData(firestore);
+  const service = require('./quizzes').crearServicioSubmitQuizAttempt({ firestore });
+  for (const answers of [[{ questionId: 'mc-1', value: 'B' }], [{ questionId: ['mc-1'], value: 'B' }, { questionId: 'open-1', value: 'A' }]]) {
+    await assert.rejects(() => service({ ...submitInput(), answers }, student()), { code: 'invalid-argument' });
+  }
+});
+
+test('attempt state returns only the linked student history for one assignment', async () => {
+  const firestore = firestoreFake(); seedAttemptData(firestore);
+  const submit = require('./quizzes').crearServicioSubmitQuizAttempt({ firestore });
+  await submit(submitInput(), student());
+  firestore.seed('tenants/tenant-1/quizzes/quiz-1/attempts/other', { id: 'other', assignmentId: 'assignment-1', studentId: 'student-1', submittedByUid: 'other-user', submittedAt: '2026-12-16', score: 7, maxScore: 7, status: 'auto_graded', pendingGrading: false });
+  const state = require('./quizzes').crearServicioGetQuizAttemptState({ firestore });
+  assert.deepEqual(await state({ tenantId: 'tenant-1', quizId: 'quiz-1', assignmentId: 'assignment-1', studentId: 'student-1' }, student()), {
+    attemptsUsed: 1, attempt: { attemptId: 'attempt-student-1-one', assignmentId: 'assignment-1', score: 2, maxScore: 7, status: 'pending', pendingGrading: true },
+  });
+  await assert.rejects(() => state({ tenantId: 'tenant-1', quizId: 'quiz-1', assignmentId: 'assignment-1', studentId: 'student-1' }, teacher()), { code: 'permission-denied' });
+});
+
+test('quiz access rejects inactive, unavailable, and unlinked assignments before reads or attempts', async () => {
+  const input = { tenantId: 'tenant-1', quizId: 'quiz-1', assignmentId: 'assignment-1', studentId: 'student-1' };
+  for (const assignmentPatch of [
+    { estado: 'borrador' }, { fechaApertura: '2099-01-01' }, { fechaCierre: '2026-01-01' }, { recursoId: 'other-quiz' },
+  ]) {
+    const firestore = firestoreFake(); seedAttemptData(firestore);
+    firestore.seed('tenants/tenant-1/asignaciones/assignment-1', { ...assignment, ...assignmentPatch });
+    const state = require('./quizzes').crearServicioGetQuizAttemptState({ firestore, now: () => '2026-12-15T00:00:00.000Z' });
+    await assert.rejects(() => state(input, student()), { code: 'permission-denied' });
+  }
+});
+
+test('a jornada-bound assignment requires its canonical active enrollment without changing direct targeting', async () => {
+  const firestore = firestoreFake(); seedAttemptData(firestore);
+  firestore.seed('tenants/tenant-1/asignaciones/assignment-1', { ...assignment, jornadaId: 'jornada-1' });
+  const submit = require('./quizzes').crearServicioSubmitQuizAttempt({ firestore });
+  await assert.rejects(() => submit(submitInput(), student()), { code: 'permission-denied' });
+  firestore.seed('tenants/tenant-1/jornadas/jornada-1', { ejecucionProgramaId: 'execution-1' });
+  firestore.seed('tenants/tenant-1/ejecucionesPrograma/execution-1/inscripciones/student-1', { estado: 'activa' });
+  assert.equal((await submit(submitInput(), student())).assignmentId, 'assignment-1');
 });
