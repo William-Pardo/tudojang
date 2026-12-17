@@ -659,10 +659,15 @@ service cloud.firestore {
     // Banco de preguntas de un recurso tipo 'quiz' de la biblioteca. Mismo criterio de
     // gating que recursos/asignaciones (isInstructor = Admin/SuperAdmin/Editor/Asistente/Maestro).
     match /tenants/{tenantId}/quizzes/{recursoId} {
-      allow read: if authenticated()
-        && (currentTenantId() == tenantId || isSuperAdmin());
+      // Raw quiz documents contain answer keys and are staff-only. Students use callable sanitized reads.
+      allow read: if (isInstructor() && currentTenantId() == tenantId) || isSuperAdmin();
       allow create, update, delete: if (isInstructor() && currentTenantId() == tenantId)
         || isSuperAdmin();
+    }
+
+    match /tenants/{tenantId}/quizzes/{recursoId}/attempts/{attemptId} {
+      // Attempt writes are callable-only; clients cannot forge scores or answer keys.
+      allow read, write: if false;
     }
 
     // Asignaciones académicas
