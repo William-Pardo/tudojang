@@ -81,6 +81,9 @@ export interface RecursoAcademico {
   /** Tenant al que pertenece el recurso. */
   tenantId: string;
 
+  /** Identifies native quizzes; omitted legacy records default to Drive. */
+  origen?: 'nativo' | 'drive';
+
   // ---- Referencia al archivo en Drive ----
 
   /** Proveedor de almacenamiento. Actualmente solo 'google_drive'. */
