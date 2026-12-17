@@ -59,8 +59,49 @@ describe('MaterialPreviewModal', () => {
     obtenerQuiz: jest.fn().mockResolvedValue(preguntasQuizMock),
   });
 
+  it('el estudiante usa la lectura sanitizada con tenant, quiz, asignación y estudiante, sin fallback raw', async () => {
+    const obtenerQuiz = jest.fn().mockResolvedValue(preguntasQuizMock);
+    const obtenerQuizParaEstudiante = jest.fn().mockResolvedValue([
+      { id: 'seguridad-1', type: 'multiple-choice', enunciado: preguntasQuizMock[0].enunciado, opciones: preguntasQuizMock[0].opciones, points: 1 },
+    ]);
+
+    render(<MaterialPreviewModal
+      asignacion={asignacion}
+      onCerrar={jest.fn()}
+      estudianteId="est-1"
+      quizService={{ obtenerQuiz, obtenerQuizParaEstudiante }}
+    />);
+
+    expect(await screen.findByText(/quiz interactivo/i)).toBeInTheDocument();
+    expect(obtenerQuizParaEstudiante).toHaveBeenCalledWith({
+      tenantId: 'tenant-1', quizId: 'r1', assignmentId: 'a1', studentId: 'est-1',
+    });
+    expect(obtenerQuiz).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /enviar respuestas/i })).toBeDisabled();
+  });
+
+  it.each([
+    ['no student', asignacion, undefined],
+    ['no assignment', { ...asignacion, id: '' }, 'est-1'],
+    ['no quiz', { ...asignacion, recursoId: undefined }, 'est-1'],
+    ['no tenant', { ...asignacion, tenantId: '' }, 'est-1'],
+  ] as const)('fails closed with %s', async (_, assignment, studentId) => {
+    const quizService = { ...crearQuizServiceMock(), obtenerQuizParaEstudiante: jest.fn().mockResolvedValue(null) };
+    render(<MaterialPreviewModal asignacion={assignment} onCerrar={jest.fn()} estudianteId={studentId} quizService={quizService} />);
+    expect(await screen.findByText(/no se pudo cargar el material/i)).toBeInTheDocument();
+    expect(quizService.obtenerQuiz).not.toHaveBeenCalled();
+    expect(quizService.obtenerQuizParaEstudiante).not.toHaveBeenCalled();
+  });
+
+  it('does not fall back to raw when the student reader is unavailable', async () => {
+    const quizService = crearQuizServiceMock();
+    render(<MaterialPreviewModal asignacion={asignacion} onCerrar={jest.fn()} estudianteId="est-1" quizService={quizService} />);
+    expect(await screen.findByText(/no se pudo cargar el material/i)).toBeInTheDocument();
+    expect(quizService.obtenerQuiz).not.toHaveBeenCalled();
+  });
+
   it('renderiza quiz cuando el recurso es evaluación', async () => {
-    render(<MaterialPreviewModal asignacion={asignacion} onCerrar={jest.fn()} quizService={crearQuizServiceMock()} />);
+    render(<MaterialPreviewModal asignacion={asignacion} onCerrar={jest.fn()} quizService={crearQuizServiceMock()} modoVistaPrevia />);
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(await screen.findByText(/quiz interactivo/i)).toBeInTheDocument();
@@ -69,7 +110,7 @@ describe('MaterialPreviewModal', () => {
   });
 
   it('vista previa de admin (modoVistaPrevia): quiz vacío avisa que faltan preguntas por configurar', async () => {
-    const quizService = { obtenerQuiz: jest.fn().mockResolvedValue(null) };
+    const quizService = { obtenerQuiz: jest.fn().mockResolvedValue(null), obtenerQuizParaEstudiante: jest.fn() };
     render(<MaterialPreviewModal asignacion={asignacion} onCerrar={jest.fn()} quizService={quizService} modoVistaPrevia />);
 
     expect(await screen.findByText(/todavía no tiene preguntas configuradas/i)).toBeInTheDocument();
@@ -77,7 +118,7 @@ describe('MaterialPreviewModal', () => {
   });
 
   it('estudiante: quiz vacío (carga OK, sin preguntas) muestra "material ya no está disponible", NO el aviso de staff', async () => {
-    const quizService = { obtenerQuiz: jest.fn().mockResolvedValue(null) };
+    const quizService = { obtenerQuiz: jest.fn(), obtenerQuizParaEstudiante: jest.fn().mockResolvedValue(null) };
     render(<MaterialPreviewModal asignacion={asignacion} onCerrar={jest.fn()} quizService={quizService} estudianteId="est-1" />);
 
     expect(await screen.findByText(/material ya no está disponible/i)).toBeInTheDocument();
@@ -89,10 +130,10 @@ describe('MaterialPreviewModal', () => {
   it('fallo de carga (red): NO dice "sin preguntas" -- muestra error con boton Reintentar que recarga', async () => {
     // El bug que arregla: antes el catch dejaba preguntas=null, indistinguible de "sin
     // preguntas", y el alumno veia "no hay preguntas" cuando en realidad fallo la red.
-    const obtenerQuiz = jest.fn()
+    const obtenerQuizParaEstudiante = jest.fn()
       .mockRejectedValueOnce(new Error('network'))   // primer intento: falla
       .mockResolvedValueOnce(preguntasQuizMock);     // reintento: ahora si carga
-    render(<MaterialPreviewModal asignacion={asignacion} onCerrar={jest.fn()} quizService={{ obtenerQuiz }} estudianteId="est-1" />);
+    render(<MaterialPreviewModal asignacion={asignacion} onCerrar={jest.fn()} quizService={{ obtenerQuiz: jest.fn(), obtenerQuizParaEstudiante }} estudianteId="est-1" />);
 
     expect(await screen.findByText(/no se pudo cargar el material/i)).toBeInTheDocument();
     // No debe mentir con el mensaje de "sin preguntas".
@@ -102,7 +143,7 @@ describe('MaterialPreviewModal', () => {
     // Reintentar recarga de verdad y aparece el quiz.
     await userEvent.click(screen.getByRole('button', { name: /reintentar/i }));
     expect(await screen.findByText(/quiz interactivo/i)).toBeInTheDocument();
-    expect(obtenerQuiz).toHaveBeenCalledTimes(2);
+    expect(obtenerQuizParaEstudiante).toHaveBeenCalledTimes(2);
   });
 
   it('renderiza visor PDF para material no evaluativo', () => {
@@ -136,32 +177,24 @@ describe('MaterialPreviewModal', () => {
     expect(onCerrar).toHaveBeenCalledTimes(1);
   });
 
-  it('actualiza estado local del modal cuando el quiz se aprueba', async () => {
-    const user = userEvent.setup();
-    render(<MaterialPreviewModal asignacion={asignacion} onCerrar={jest.fn()} quizService={crearQuizServiceMock()} />);
-
-    await user.click(await screen.findByLabelText(/saludar, escuchar instrucciones/i));
-    await user.click(screen.getByRole('button', { name: /enviar respuestas/i }));
-
-    expect(screen.getByText(/quiz aprobado/i)).toBeInTheDocument();
-    expect(screen.getByText('100%')).toBeInTheDocument();
-    expect(screen.getByText('aprobado')).toBeInTheDocument();
-  });
-
-  it('guarda progreso de quiz en el repositorio inyectado', async () => {
-    const user = userEvent.setup();
+  it('lets staff preview an open response without reading or writing attempts', async () => {
     const repository = crearRepositoryMock();
-    render(<MaterialPreviewModal asignacion={asignacion} onCerrar={jest.fn()} repository={repository} quizService={crearQuizServiceMock()} />);
-
-    await user.click(await screen.findByLabelText(/saludar, escuchar instrucciones/i));
-    await user.click(screen.getByRole('button', { name: /enviar respuestas/i }));
-
-    expect(repository.guardarQuiz).toHaveBeenCalledWith(expect.objectContaining({
-      tenantId: 'tenant-1',
-      asignacionId: 'a1',
-      aprobado: true,
-      estadoPostQuiz: 'aprobado',
-    }));
+    const quizService = {
+      obtenerQuiz: jest.fn().mockResolvedValue([
+        { id: 'open', type: 'open-ended', enunciado: 'Describe la práctica', opciones: [], points: 2 },
+      ]),
+      obtenerQuizParaEstudiante: jest.fn(),
+    };
+    render(<MaterialPreviewModal asignacion={asignacion} onCerrar={jest.fn()} repository={repository}
+      quizService={quizService} estudianteId="est-1" modoVistaPrevia />);
+    const response = await screen.findByRole('textbox', { name: 'Describe la práctica' });
+    await userEvent.type(response, 'Una respuesta de prueba');
+    expect(response).toHaveValue('Una respuesta de prueba');
+    expect(screen.getByRole('button', { name: /enviar respuestas/i })).toBeDisabled();
+    expect(quizService.obtenerQuiz).toHaveBeenCalledWith('tenant-1', 'r1');
+    expect(quizService.obtenerQuizParaEstudiante).not.toHaveBeenCalled();
+    expect(repository.leerQuiz).not.toHaveBeenCalled();
+    expect(repository.guardarQuiz).not.toHaveBeenCalled();
   });
 
   it('guarda avance PDF en el repositorio inyectado al sincronizar', async () => {

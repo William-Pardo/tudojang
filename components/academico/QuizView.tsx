@@ -1,6 +1,6 @@
 import React from 'react';
 import type { AsignacionCentroEstudios } from '../../models/academico/asignacionService.types';
-import type { PreguntaQuiz } from '../../models/academico/quiz';
+import type { PreguntaQuiz, PreguntaQuizNativaEstudiante } from '../../models/academico/quiz';
 import { progresoRepository, type FirestoreProgressRepository, type ProgresoRepository } from '../../servicios/academico/progresoRepository';
 import { useRegistrarActividad } from '../../hooks/academico/useRegistrarActividad';
 
@@ -31,12 +31,14 @@ export const preguntasDemoQuiz: PreguntaQuiz[] = [
 ];
 
 export function evaluarQuiz(
-  preguntas: PreguntaQuiz[],
+  preguntas: Array<PreguntaQuiz | PreguntaQuizNativaEstudiante>,
   respuestas: Record<string, string>,
   umbral = 70,
   intentosUsados = 1
 ): ResultadoQuiz {
-  const respuestasCorrectas = preguntas.filter((pregunta) => respuestas[pregunta.id] === pregunta.respuestaCorrecta).length;
+  const respuestasCorrectas = preguntas.filter((pregunta) =>
+    'respuestaCorrecta' in pregunta && respuestas[pregunta.id] === (pregunta as PreguntaQuiz).respuestaCorrecta
+  ).length;
   const puntaje = preguntas.length === 0 ? 0 : Math.round((respuestasCorrectas / preguntas.length) * 100);
   const aprobado = puntaje >= umbral;
 
@@ -52,7 +54,9 @@ export function evaluarQuiz(
 
 interface QuizViewProps {
   asignacion: AsignacionCentroEstudios;
-  preguntas?: PreguntaQuiz[];
+  preguntas?: Array<PreguntaQuiz | PreguntaQuizNativaEstudiante>;
+  soloLectura?: boolean;
+  modoVistaPrevia?: boolean;
   maxIntentos?: number;
   onResultado?: (resultado: ResultadoQuiz) => void;
   repository?: ProgresoRepository | FirestoreProgressRepository;
@@ -71,6 +75,8 @@ const QuizView: React.FC<QuizViewProps> = ({
   estudianteId,
   estudianteNombre,
   recursoId,
+  soloLectura = false,
+  modoVistaPrevia = false,
 }) => {
   const inicioQuizRef = React.useRef<number>(Date.now());
 
@@ -87,6 +93,7 @@ const QuizView: React.FC<QuizViewProps> = ({
   const [intentosUsados, setIntentosUsados] = React.useState(0);
 
   React.useEffect(() => {
+    if (soloLectura || modoVistaPrevia) return;
     let cancelado = false;
 
     async function cargarProgresoQuiz() {
@@ -112,14 +119,14 @@ const QuizView: React.FC<QuizViewProps> = ({
     return () => {
       cancelado = true;
     };
-  }, [asignacion.id, asignacion.tenantId, onResultado, preguntas.length, repository]);
+  }, [asignacion.id, asignacion.tenantId, onResultado, preguntas.length, repository, soloLectura, modoVistaPrevia]);
 
   const puedeEnviar = preguntas.every((pregunta) => Boolean(respuestas[pregunta.id]));
   const intentosRestantes = Math.max(maxIntentos - intentosUsados, 0);
-  const bloqueado = intentosRestantes <= 0 || resultado?.aprobado === true;
+  const bloqueado = soloLectura || intentosRestantes <= 0 || resultado?.aprobado === true;
 
   const enviar = async () => {
-    if (!puedeEnviar || bloqueado) return;
+    if (!puedeEnviar || bloqueado || modoVistaPrevia) return;
 
     const siguienteIntento = intentosUsados + 1;
     const nuevoResultado = evaluarQuiz(preguntas, respuestas, 70, siguienteIntento);
@@ -148,7 +155,7 @@ const QuizView: React.FC<QuizViewProps> = ({
         respuestas: preguntas.map((p) => ({
           preguntaId: p.id,
           seleccionada: respuestas[p.id] ?? '',
-          correcta: respuestas[p.id] === p.respuestaCorrecta,
+          correcta: 'respuestaCorrecta' in p && respuestas[p.id] === p.respuestaCorrecta,
         })),
       });
     }
@@ -185,7 +192,18 @@ const QuizView: React.FC<QuizViewProps> = ({
               {indice + 1}. {pregunta.enunciado}
             </legend>
             <div className="mt-4 space-y-3">
-              {pregunta.opciones.map((opcion) => (
+              {'type' in pregunta && pregunta.type === 'open-ended' ? (
+                <textarea
+                  aria-label={pregunta.enunciado}
+                  value={respuestas[pregunta.id] ?? ''}
+                  maxLength={2000}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    setRespuestas((actual) => ({ ...actual, [pregunta.id]: value }));
+                  }}
+                  className="w-full rounded-xl border border-gray-200 p-3 dark:bg-gray-900"
+                />
+              ) : pregunta.opciones.map((opcion) => (
                 <label key={opcion} className="flex items-start gap-3 rounded-xl border border-gray-100 dark:border-white/10 p-3 cursor-pointer hover:border-tkd-blue transition-all">
                   <input
                     type="radio"
@@ -206,11 +224,13 @@ const QuizView: React.FC<QuizViewProps> = ({
       <button
         type="button"
         onClick={enviar}
-        disabled={!puedeEnviar || bloqueado}
+        disabled={!puedeEnviar || bloqueado || modoVistaPrevia}
         className="mt-6 w-full rounded-2xl bg-tkd-blue text-white py-4 text-[11px] font-black uppercase tracking-[0.22em] hover:bg-tkd-dark transition-all disabled:bg-gray-300 disabled:cursor-not-allowed"
       >
         Enviar respuestas
       </button>
+
+      {soloLectura && <p role="status" className="mt-3 text-sm text-gray-500">La entrega del quiz se habilitará al conectarse la evaluación segura.</p>}
 
       {resultado && (
         <div className={`mt-5 rounded-2xl p-5 border ${resultado.aprobado ? 'bg-green-50 border-green-100 text-green-700' : 'bg-yellow-50 border-yellow-100 text-yellow-800'}`}>

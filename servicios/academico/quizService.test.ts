@@ -38,6 +38,16 @@ describe('quizService — modo local', () => {
     expect(resultado).toEqual(preguntas);
   });
 
+  it('obtenerQuizParaEstudiante requiere el alcance de la asignación y elimina la respuesta correcta', async () => {
+    await service.guardarQuiz('tenant-1', 'recurso-1', preguntas, 'admin-1');
+
+    await expect(service.obtenerQuizParaEstudiante({
+      tenantId: 'tenant-1', quizId: 'recurso-1', assignmentId: 'asignacion-1', studentId: 'estudiante-1',
+    })).resolves.toEqual([
+      { id: 'p1', type: 'multiple-choice', enunciado: '¿Qué es un poomsae?', opciones: ['Una forma', 'Un arma'], points: 1 },
+    ]);
+  });
+
   it('guardarQuiz sobrescribe el banco de preguntas anterior del mismo recurso', async () => {
     await service.guardarQuiz('tenant-1', 'recurso-1', preguntas, 'admin-1');
     const nuevasPreguntas: PreguntaQuiz[] = [

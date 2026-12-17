@@ -9,8 +9,10 @@
 // En modo local (Firebase no configurado) usa almacenamiento en memoria.
 
 import { doc, getDoc, setDoc, Firestore } from 'firebase/firestore';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { db, isFirebaseConfigured } from '../../firebase/config';
-import type { PreguntaQuiz, QuizRecurso } from '../../models/academico/quiz';
+import { normalizarPreguntaQuizNativa, sanitizarPreguntasNativasParaEstudiante } from '../../models/academico/quiz';
+import type { PreguntaQuiz, PreguntaQuizNativaEstudiante, QuizRecurso } from '../../models/academico/quiz';
 
 // ---------------------------------------------------------------------------
 // Almacenamiento en memoria para modo local / tests
@@ -35,6 +37,13 @@ export interface QuizServiceDeps {
   isFirebaseConfigured?: boolean;
 }
 
+export interface StudentQuizScope {
+  tenantId: string;
+  quizId: string;
+  assignmentId: string;
+  studentId: string;
+}
+
 export const crearQuizService = (deps: QuizServiceDeps = {}) => {
   const getDb = () => deps.db ?? db;
   const firebaseActivo = () =>
@@ -53,6 +62,26 @@ export const crearQuizService = (deps: QuizServiceDeps = {}) => {
 
     const data = snap.data() as QuizRecurso;
     return data.preguntas ?? null;
+  };
+
+  const obtenerQuizParaEstudiante = async (scope: StudentQuizScope): Promise<PreguntaQuizNativaEstudiante[] | null> => {
+    if (!firebaseActivo()) {
+      const preguntas = await obtenerQuiz(scope.tenantId, scope.quizId);
+      return preguntas
+        ? sanitizarPreguntasNativasParaEstudiante(preguntas.map(normalizarPreguntaQuizNativa))
+        : null;
+    }
+
+    const callable = httpsCallable<{
+      tenantId: string; recursoId: string; assignmentId: string; studentId: string;
+    }, { preguntas: PreguntaQuizNativaEstudiante[] | null }>(getFunctions(), 'obtenerQuizEstudiante');
+    const response = await callable({
+      tenantId: scope.tenantId,
+      recursoId: scope.quizId,
+      assignmentId: scope.assignmentId,
+      studentId: scope.studentId,
+    });
+    return response.data.preguntas ?? null;
   };
 
   const guardarQuiz = async (
@@ -78,11 +107,11 @@ export const crearQuizService = (deps: QuizServiceDeps = {}) => {
     await setDoc(ref, registro);
   };
 
-  return { obtenerQuiz, guardarQuiz };
+  return { obtenerQuiz, obtenerQuizParaEstudiante, guardarQuiz };
 };
 
 // Instancia singleton
 export const quizService = crearQuizService();
 
 // Exports individuales para importación destructurada
-export const { obtenerQuiz, guardarQuiz } = quizService;
+export const { obtenerQuiz, obtenerQuizParaEstudiante, guardarQuiz } = quizService;
