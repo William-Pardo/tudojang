@@ -1543,7 +1543,7 @@ test("tutor can mark notification as read (only 'leida' field)", async () => {
 // Banco de preguntas de quiz (fix del gap "no hay forma de editar preguntas reales de un
 // quiz" -- QuizView.tsx usaba siempre una pregunta hardcodeada porque no existía ninguna
 // colección de contenido pedagógico para quizzes).
-test("instructor (Maestro) can create and update the question bank for a quiz resource", async () => {
+test("staff in the tenant can read, create, and update the raw question bank", async () => {
   const maestroDb = client("maestro-quiz-1", "tenant-1", "Maestro");
 
   await assertSucceeds(
@@ -1561,33 +1561,44 @@ test("instructor (Maestro) can create and update the question bank for a quiz re
       preguntas: [{ id: "p1", enunciado: "¿Qué es un poomsae? (editado)", opciones: ["Una forma", "Un arma"], respuestaCorrecta: "Una forma" }],
     })
   );
+
+  await assertSucceeds(
+    getDoc(doc(maestroDb, "tenants", "tenant-1", "quizzes", "recurso-quiz-1"))
+  );
 });
 
-test("Estudiante/Tutor can read the question bank but cannot write it", async () => {
+test("students and tutors cannot read the raw question bank, while unrelated learning resources remain readable", async () => {
   await environment.withSecurityRulesDisabled(async (context) => {
-    await setDoc(doc(context.firestore(), "tenants", "tenant-1", "quizzes", "recurso-quiz-2"), {
+    const db = context.firestore();
+    await setDoc(doc(db, "tenants", "tenant-1", "quizzes", "recurso-quiz-2"), {
       recursoId: "recurso-quiz-2",
       tenantId: "tenant-1",
       preguntas: [{ id: "p1", enunciado: "x", opciones: ["a", "b"], respuestaCorrecta: "a" }],
       actualizadoPorUid: "maestro-1",
       actualizadoEn: "2026-07-16T00:00:00.000Z",
     });
+    await setDoc(doc(db, "tenants", "tenant-1", "recursos", "recurso-video-1"), {
+      tenantId: "tenant-1",
+      tipo: "video",
+      titulo: "Material sin respuestas",
+    });
   });
 
   const estudianteDb = client("est-quiz-1", "tenant-1", "Estudiante");
-  await assertSucceeds(getDoc(doc(estudianteDb, "tenants", "tenant-1", "quizzes", "recurso-quiz-2")));
+  await assertFails(getDoc(doc(estudianteDb, "tenants", "tenant-1", "quizzes", "recurso-quiz-2")));
   await assertFails(
     updateDoc(doc(estudianteDb, "tenants", "tenant-1", "quizzes", "recurso-quiz-2"), { preguntas: [] })
   );
+  await assertSucceeds(getDoc(doc(estudianteDb, "tenants", "tenant-1", "recursos", "recurso-video-1")));
 
   const tutorDb = client("tutor-quiz-1", "tenant-1", "Tutor");
-  await assertSucceeds(getDoc(doc(tutorDb, "tenants", "tenant-1", "quizzes", "recurso-quiz-2")));
+  await assertFails(getDoc(doc(tutorDb, "tenants", "tenant-1", "quizzes", "recurso-quiz-2")));
   await assertFails(
     updateDoc(doc(tutorDb, "tenants", "tenant-1", "quizzes", "recurso-quiz-2"), { preguntas: [] })
   );
 });
 
-test("instructor from another tenant cannot write the question bank", async () => {
+test("instructor from another tenant cannot read or write the raw question bank", async () => {
   await environment.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), "tenants", "tenant-1", "quizzes", "recurso-quiz-3"), {
       recursoId: "recurso-quiz-3",
@@ -1600,8 +1611,32 @@ test("instructor from another tenant cannot write the question bank", async () =
 
   const otroTenantDb = client("maestro-otro-tenant", "tenant-2", "Editor");
   await assertFails(
+    getDoc(doc(otroTenantDb, "tenants", "tenant-1", "quizzes", "recurso-quiz-3"))
+  );
+  await assertFails(
     updateDoc(doc(otroTenantDb, "tenants", "tenant-1", "quizzes", "recurso-quiz-3"), { preguntas: [] })
   );
+});
+
+test("clients cannot directly write quiz attempts containing answers or quiz metrics", async () => {
+  const studentDb = client("est-quiz-attempt-1", "tenant-1", "Estudiante");
+  const staffDb = client("maestro-quiz-attempt-1", "tenant-1", "Maestro");
+  const attemptPath = ["tenants", "tenant-1", "quizzes", "recurso-quiz-1", "attempts", "attempt-1"];
+  const payload = {
+    studentId: "est-quiz-attempt-1",
+    answers: [{ questionId: "p1", selected: "a" }],
+    quizMetrics: { score: 100, correct: 1, total: 1 },
+  };
+
+  await assertFails(setDoc(doc(studentDb, ...attemptPath), payload));
+  await assertFails(setDoc(doc(staffDb, ...attemptPath), payload));
+
+  const answerPath = [...attemptPath, "answers", "question-1"];
+  const metricPath = ["tenants", "tenant-1", "quizMetrics", "assignment-1"];
+  for (const db of [studentDb, staffDb]) {
+    await assertFails(setDoc(doc(db, ...answerPath), { questionId: "question-1" }));
+    await assertFails(setDoc(doc(db, ...metricPath), { assignmentId: "assignment-1" }));
+  }
 });
 
 // =========================================================================
