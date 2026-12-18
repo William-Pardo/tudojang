@@ -77,6 +77,7 @@ const {
   crearServicioPublishAsignacion,
   crearServicioPublishAsignacionesBatch,
 } = require("./academico/asignaciones");
+const { crearServicioListPendingQuizAnswers, crearServicioPublishQuiz, crearServicioGetQuizAttemptState, crearServicioObtenerQuizEstudiante, crearServicioSubmitQuizAttempt, crearServicioGradeQuizAnswer } = require("./academico/quizzes");
 const {
   crearServicioRegistrarAsistencia,
   debugPerteneceAEjecucion,
@@ -419,6 +420,15 @@ const servicioPublishAsignacion = crearServicioPublishAsignacion({
 const servicioPublishAsignacionesBatch = crearServicioPublishAsignacionesBatch({
   firestore: admin.firestore()
 });
+
+const servicioObtenerQuizEstudiante = crearServicioObtenerQuizEstudiante({
+  firestore: admin.firestore()
+});
+const servicioListPendingQuizAnswers = crearServicioListPendingQuizAnswers({ firestore: admin.firestore() });
+const servicioPublishQuiz = crearServicioPublishQuiz({ firestore: admin.firestore() });
+const servicioGetQuizAttemptState = crearServicioGetQuizAttemptState({ firestore: admin.firestore() });
+const servicioSubmitQuizAttempt = crearServicioSubmitQuizAttempt({ firestore: admin.firestore() });
+const servicioGradeQuizAnswer = crearServicioGradeQuizAnswer({ firestore: admin.firestore() });
 
 const servicioRegistrarAsistencia = crearServicioRegistrarAsistencia({
   firestore: admin.firestore()
@@ -837,6 +847,26 @@ exports.publishAsignacion = functionsV1.https.onCall(
 
 exports.publishAsignacionesBatch = functionsV1.https.onCall(
   crearHandlerCallable(servicioPublishAsignacionesBatch)
+);
+
+exports.publishQuiz = functionsV1.https.onCall(crearHandlerCallable(servicioPublishQuiz));
+
+exports.obtenerQuizEstudiante = functionsV1.https.onCall(
+  crearHandlerCallable(servicioObtenerQuizEstudiante)
+);
+
+exports.getQuizAttemptState = functionsV1.https.onCall(
+  crearHandlerCallable(servicioGetQuizAttemptState)
+);
+
+exports.submitQuizAttempt = functionsV1.https.onCall(
+  crearHandlerCallable(servicioSubmitQuizAttempt)
+);
+
+exports.listPendingQuizAnswers = functionsV1.https.onCall(crearHandlerCallable(servicioListPendingQuizAnswers));
+
+exports.gradeQuizAnswer = functionsV1.https.onCall(
+  crearHandlerCallable(servicioGradeQuizAnswer)
 );
 
 exports.registrarAsistenciaJornada = functionsV1.https.onCall(
