@@ -254,6 +254,18 @@ describe('Integracion: Estudiante -> resolucion por correo propio -> sus materia
     expect(await screen.findByText('Forma Taeguk 2')).toBeInTheDocument();
   });
 
+  it('elige la ficha activa para el quiz aunque el mismo correo tenga una ficha antigua primero', async () => {
+    const correo = 'quiz@example.test';
+    sembrarEstudiante('anterior', { correo });
+    sembrarEstudiante('vigente', { correo, estadoMatricula: 'activo' });
+    sembrarAsignacion('quiz', {
+      titulo: 'Quiz de la ficha activa',
+      destinatario: { tipo: 'estudiante', estudianteIds: ['vigente'] },
+    });
+    loguearComo(RolUsuario.Estudiante, correo, 'uid-quiz');
+    render(<CentroEstudios />);
+    expect(await screen.findByText('Quiz de la ficha activa')).toBeInTheDocument();
+  });
   it('un estudiante no ve el material de otro estudiante del mismo tenant', async () => {
     sembrarEstudiante('est-sofia', {
       nombres: 'Sofia',
