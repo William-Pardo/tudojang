@@ -99,6 +99,8 @@ const QuizSession: React.FC<QuizViewProps> = ({
   const [errorEnvio, setErrorEnvio] = React.useState('');
   const solicitud = React.useRef<SubmitQuizAttemptInput | null>(null);
   const enCurso = React.useRef(false);
+  const [guardado, setGuardado] = React.useState('');
+  const revision = React.useRef(0);
   const [respuestas, setRespuestas] = React.useState<Record<string, string>>({});
   const [resultado, setResultado] = React.useState<ResultadoQuiz | null>(null);
   const [intentosUsados, setIntentosUsados] = React.useState(0);
@@ -108,14 +110,18 @@ const QuizSession: React.FC<QuizViewProps> = ({
     let activo = true;
     setCarga('loading');
     quizEvaluationService.getAttemptState({ tenantId, assignmentId, quizId, studentId: estudianteId })
-      .then(({ attemptsUsed, attempt }) => {
+      .then(({ attemptsUsed, attempt, draft }) => {
         if (!activo) return;
+        const restored = draft?.answers.filter(a => preguntas.some(q => q.id === a.questionId &&
+          (('type' in q && q.type === 'open-ended') || q.opciones.includes(a.value)))) ?? [];
+        if (draft || !recarga || attempt) setRespuestas(Object.fromEntries(restored.map(a => [a.questionId, a.value])));
+        setGuardado(restored.length ? 'Borrador recuperado' : '');
         setIntentosUsados(attemptsUsed);
         setIntento(attempt);
         setCarga('ready');
       })
       .catch(() => { if (activo) setCarga('error'); });
-    return () => { activo = false; };
+    return () => { activo = false; revision.current++; };
   }, [servidor, alcanceValido, tenantId, assignmentId, quizId, estudianteId, recarga]);
 
   const pendiente = intento?.pendingGrading === true;
@@ -166,6 +172,24 @@ const QuizSession: React.FC<QuizViewProps> = ({
     || (servidor && (!alcanceValido || carga !== 'ready'))
     || enviando || pendiente || intentosRestantes <= 0 || resultadoVisible?.aprobado === true;
 
+  const respondidas = preguntas.filter(q => respuestas[q.id]?.trim()).length;
+  const avance = !respondidas && (intento || resultadoVisible) ? totalPreguntas : respondidas;
+  const cambiarRespuesta = (id: string, value: string) => {
+    const actual = { ...respuestas, [id]: value };
+    setRespuestas(actual);
+    if (!servidor || !estudianteId || !quizId || bloqueado) return;
+    const version = ++revision.current;
+    const answers = preguntas.filter(q => actual[q.id]?.trim())
+      .map(q => ({ questionId: q.id, value: actual[q.id] }));
+    setGuardado('Guardando…');
+    quizEvaluationService.saveDraft({ tenantId, assignmentId, studentId: estudianteId, quizId,
+      attemptsUsed: intentosUsados, answers }).then(() => {
+      if (version === revision.current) setGuardado('Borrador guardado');
+    }).catch(() => {
+      if (version === revision.current) setGuardado('No se pudo guardar. Revisa tu conexión antes de salir.');
+    });
+  };
+
   const enviar = async () => {
     if (!puedeEnviar || bloqueado || modoVistaPrevia || enCurso.current) return;
     const siguienteIntento = intentosUsados + 1;
@@ -180,6 +204,8 @@ const QuizSession: React.FC<QuizViewProps> = ({
           answers: preguntas.map(({ id }) => ({ questionId: id, value: respuestas[id] })),
         });
         solicitud.current = null;
+        revision.current++;
+        setGuardado('');
         setIntento(nuevoIntento);
         setIntentosUsados(siguienteIntento);
         setRespuestas({});
@@ -232,6 +258,15 @@ const QuizSession: React.FC<QuizViewProps> = ({
           Responde las preguntas para validar comprensión del material asignado.
         </p>
         {!modoVistaPrevia && carga === 'ready' && <p className="mt-3 text-xs text-gray-500">Intentos disponibles: {intentosRestantes}</p>}
+        {servidor && carga === 'ready' && totalPreguntas > 0 && (
+          <div className="mt-3 text-sm">
+            <p>Avance {avance}/{totalPreguntas} · {porcentajeQuiz(avance, totalPreguntas)}%</p>
+            <progress aria-label="Avance del quiz" className="w-full accent-blue-700" max={totalPreguntas} value={avance} />
+            {guardado && <p aria-live="polite">{guardado}</p>}
+            {!intento && <p>Sin calificar hasta enviar</p>}
+            {intento && respondidas > 0 && <p>Nuevo intento en curso. La nota corresponde al envío anterior.</p>}
+          </div>
+        )}
         {servidor && !alcanceValido && <p role="alert">No se pudo identificar la asignación del quiz.</p>}
         {servidor && alcanceValido && carga === 'loading' && <p role="status">Consultando el estado del quiz…</p>}
         {carga === 'error' && (
@@ -260,7 +295,7 @@ const QuizSession: React.FC<QuizViewProps> = ({
                   maxLength={2000}
                   onChange={(event) => {
                     const value = event.currentTarget.value;
-                    setRespuestas((actual) => ({ ...actual, [pregunta.id]: value }));
+                    cambiarRespuesta(pregunta.id, value);
                   }}
                   className="w-full rounded-xl border border-gray-200 p-3 dark:bg-gray-900"
                 />
@@ -271,7 +306,7 @@ const QuizSession: React.FC<QuizViewProps> = ({
                     name={pregunta.id}
                     value={opcion}
                     checked={respuestas[pregunta.id] === opcion}
-                    onChange={() => setRespuestas((actual) => ({ ...actual, [pregunta.id]: opcion }))}
+                    onChange={() => cambiarRespuesta(pregunta.id, opcion)}
                     className="mt-1"
                   />
                   <span className="text-sm text-gray-600 dark:text-gray-300">{opcion}</span>

@@ -39,7 +39,7 @@ const AsignacionCard: React.FC<AsignacionCardProps> = ({ asignacion, estado, onA
   const estadoQuiz = resolverTipoMaterial(asignacion) === 'quiz' ? asignacion.estadoProgreso : undefined;
   const pendiente = estadoQuiz === 'pendiente_revision';
   const sinDatos = estadoQuiz === 'bloqueado';
-  const calificado = estadoQuiz === 'aprobado' || estadoQuiz === 'requiere_refuerzo';
+  const esQuiz = estadoQuiz !== undefined;
   const progreso = asignacion.porcentajeProgreso ?? visual.progreso;
 
   return (
@@ -78,12 +78,16 @@ const AsignacionCard: React.FC<AsignacionCardProps> = ({ asignacion, estado, onA
 
       <div className="mt-6">
         <div className="flex justify-between text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2">
-          <span>{calificado ? 'Puntaje' : 'Progreso'}</span>
-          <span>{pendiente ? 'Por calificar' : sinDatos ? 'Sin datos' : progreso + '%'}</span>
+          <span>{esQuiz ? 'Avance' : 'Progreso'}</span>
+          <span>{sinDatos ? 'Sin datos' : progreso + '%'}</span>
         </div>
-        {!pendiente && !sinDatos && <div className="h-3 rounded-full bg-gray-100 dark:bg-white/10 overflow-hidden">
+        {!sinDatos && <div className="h-3 rounded-full bg-gray-100 dark:bg-white/10 overflow-hidden">
           <div className="h-full rounded-full bg-tkd-blue transition-all" style={{ width: `${progreso}%` }} />
         </div>}
+        {esQuiz && !sinDatos && <p className="mt-2 text-sm font-bold">
+          {pendiente ? 'Por calificar' : asignacion.puntajeQuiz === undefined ? 'Sin calificar'
+            : (estadoQuiz === 'en_progreso' ? 'Puntaje anterior: ' : 'Puntaje: ') + asignacion.puntajeQuiz + '%'}
+        </p>}
       </div>
 
       <button

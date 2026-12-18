@@ -507,7 +507,7 @@ const MaterialPreviewModal: React.FC<MaterialPreviewModalProps> = ({
             </div>
           )}
 
-          {tipoMaterial !== 'pdf' && tipoMaterial !== 'presentacion' && tipoMaterial !== 'imagen' && (
+          {(tipoMaterial !== 'quiz' || modoVistaPrevia) && tipoMaterial !== 'pdf' && tipoMaterial !== 'presentacion' && tipoMaterial !== 'imagen' && (
             <div className="grid grid-cols-3 gap-2 p-2 sm:p-3 rounded-2xl bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-white/10 text-[9px] sm:text-[10px] font-black uppercase tracking-wider shrink-0 text-center">
               <div>
                 <span className="block text-gray-400">Progreso</span>

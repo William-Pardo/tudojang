@@ -283,6 +283,24 @@ describe('Integracion: Estudiante -> resolucion por correo propio -> sus materia
     await waitFor(() => expect(screen.queryByText('Otro grupo QA')).not.toBeInTheDocument());
   });
 
+  it('distingue avance parcial, envío completo y puntaje insuficiente', async () => {
+    sembrarEstudiante('vigente', { correo: 'quiz@example.test', estadoMatricula: 'activo' });
+    sembrarAsignacion('parcial', { titulo: 'Quiz con borrador', uso: 'evaluacion' });
+    sembrarAsignacion('enviado', { titulo: 'Quiz con errores', uso: 'evaluacion' });
+    loguearComo(RolUsuario.Estudiante, 'quiz@example.test', 'uid-quiz');
+    jest.spyOn(quizEvaluationService, 'getAttemptState').mockImplementation(async ({ assignmentId }) =>
+      assignmentId === 'parcial' ? { attemptsUsed: 0, attempt: null, draft: { total: 2, answers: [{ questionId: 'a', value: 'X' }] } }
+      : { attemptsUsed: 1, attempt: { assignmentId, attemptId: 'uno', score: 1, maxScore: 2, status: 'auto_graded', pendingGrading: false } });
+    render(<CentroEstudios />);
+    const parcial = (await screen.findByText('Quiz con borrador')).closest('article');
+    expect(parcial).toHaveTextContent('Avance50%');
+    expect(parcial).toHaveTextContent('Sin calificar');
+    const enviado = (await screen.findByText('Quiz con errores')).closest('article');
+    expect(enviado).toHaveTextContent('Avance100%');
+    expect(enviado).toHaveTextContent('Puntaje: 50%');
+    expect(enviado).toHaveTextContent('Requiere refuerzo');
+  });
+
   it('no presenta una nota de cero mientras falta la revisión manual', async () => {
     sembrarEstudiante('vigente', { correo: 'quiz@example.test', estadoMatricula: 'activo' });
     sembrarAsignacion('manual', { titulo: 'Quiz pendiente QA', uso: 'evaluacion' });
@@ -293,7 +311,7 @@ describe('Integracion: Estudiante -> resolucion por correo propio -> sus materia
     render(<CentroEstudios />);
     const tarjeta = (await screen.findByText('Quiz pendiente QA')).closest('article');
     expect(tarjeta).toHaveTextContent('Por calificar');
-    expect(tarjeta).not.toHaveTextContent('0%');
+    expect(tarjeta).not.toHaveTextContent('Puntaje: 0%');
   });
 
   it('un estudiante no ve el material de otro estudiante del mismo tenant', async () => {

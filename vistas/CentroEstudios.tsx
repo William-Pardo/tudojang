@@ -182,13 +182,13 @@ const CentroEstudios: React.FC = () => {
         if (activo) setResultados(prev => ({ ...prev, [assignmentId]: valor }));
       };
       quizEvaluationService.getAttemptState({ tenantId, assignmentId, quizId, studentId: estudianteQuiz })
-        .then(({ attempt }) => {
-          if (!attempt) return actualizar({ ...material, estadoProgreso: 'disponible', porcentajeProgreso: 0 });
-          if (attempt.assignmentId !== assignmentId) return actualizar(null);
-          if (attempt.pendingGrading) return actualizar({ ...material, estadoProgreso: 'pendiente_revision' });
-          const porcentajeProgreso = porcentajeQuiz(attempt.score, attempt.maxScore);
-          actualizar({ ...material, porcentajeProgreso,
-            estadoProgreso: porcentajeProgreso >= QUIZ_PASS_THRESHOLD ? 'aprobado' : 'requiere_refuerzo' });
+        .then(({ attempt, draft }) => {
+          if (attempt && attempt.assignmentId !== assignmentId) return actualizar(null);
+          const porcentajeProgreso = draft ? porcentajeQuiz(draft.answers.length, draft.total) : attempt ? 100 : 0;
+          const puntajeQuiz = attempt && !attempt.pendingGrading ? porcentajeQuiz(attempt.score, attempt.maxScore) : undefined;
+          const estadoProgreso = draft ? 'en_progreso' : !attempt ? 'disponible' : attempt.pendingGrading
+            ? 'pendiente_revision' : (puntajeQuiz ?? 0) >= QUIZ_PASS_THRESHOLD ? 'aprobado' : 'requiere_refuerzo';
+          actualizar({ ...material, estadoProgreso, porcentajeProgreso, puntajeQuiz });
         })
         .catch(error => {
           if (error?.code === 'functions/permission-denied') actualizar(null);
