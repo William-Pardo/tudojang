@@ -1,5 +1,6 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import AsignacionesView from './AsignacionesView';
 import type { RecursoAcademico } from '../../models/academico/recurso';
 import type { JornadaRepository } from '../../servicios/academico/jornadaRepository';
@@ -18,6 +19,7 @@ jest.setTimeout(15000);
 jest.mock('../../servicios/academico/bibliotecaService', () => ({
   listarRecursosAprobados: jest.fn().mockResolvedValue([]),
 }));
+const listarRecursosAprobadosMock = jest.requireMock('../../servicios/academico/bibliotecaService').listarRecursosAprobados as jest.Mock;
 
 jest.mock('../../context/AuthContext', () => ({
   useAuth: () => ({
@@ -97,5 +99,29 @@ describe('AsignacionesView - header "Clase activa" minimalista (Fase 3.6)', () =
 
     await screen.findByRole('button', { name: /^clase anterior$/i });
     expect(screen.queryByText(/instructor:/i)).not.toBeInTheDocument();
+  });
+
+  it('incluye quizzes nativos recién creados en el selector de materiales asignables', async () => {
+    listarRecursosAprobadosMock.mockResolvedValue([{
+      ...materialA,
+      id: 'quiz-nativo-recien-creado',
+      nombre: 'Quiz nativo recién creado',
+      origen: 'nativo',
+      ficha: { disciplina: 'Taekwondo', tipo: 'quiz', usos: ['evaluacion'], tags: ['quiz'] },
+    }]);
+
+    const user = userEvent.setup();
+    render(<AsignacionesView
+      embedded
+      repositoryJornada={crearRepoJornadaFake()}
+      repositoryPrograma={crearRepoProgramaFake()}
+    />);
+
+    await waitFor(() => {
+      expect(listarRecursosAprobadosMock).toHaveBeenCalledWith('tenant-real', true);
+    });
+
+    await user.click(await screen.findByRole('button', { name: /agregar material/i }));
+    expect(await screen.findByRole('button', { name: 'Quiz nativo recién creado' })).toBeInTheDocument();
   });
 });

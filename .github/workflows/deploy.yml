@@ -166,7 +166,7 @@ jobs:
           VITE_ASSISTANT_AI_ENABLED: 'true'
           VITE_ASSISTANT_ESCALATION_ENABLED: 'true'
           # Repository variable only: absent or empty keeps the existing frontend default off.
-          VITE_NATIVE_QUIZ_AUTHORING: ${{ vars.VITE_NATIVE_QUIZ_AUTHORING }}
+          VITE_NATIVE_QUIZ_AUTHORING: ${{ vars.NATIVE_QUIZ_RULES_READY == 'true' && vars.VITE_NATIVE_QUIZ_AUTHORING == 'true' && 'true' || 'false' }}
 
       # El bundle recien existe aca, y compilado CON los secretos reales -- que es la unica
       # condicion en la que este chequeo significa algo. En el job `pruebas` no hay `dist/`
@@ -182,6 +182,7 @@ jobs:
         env:
           # Set the repository variable to true only after the dark rollout is promoted.
           NATIVE_QUIZ_PUBLISH_CONSENT: ${{ vars.VITE_NATIVE_QUIZ_AUTHORING }}
+          NATIVE_QUIZ_RULES_READY: ${{ vars.NATIVE_QUIZ_RULES_READY }}
         run: |
           echo "WOMPI_EVENTS_SECRET=${{ secrets.WOMPI_EVENTS_SECRET }}" > functions/.env
           # ASSISTANT_AI_ENABLED (functions/asistente/runtime.js::estaIaHabilitada) -- flag
@@ -193,7 +194,7 @@ jobs:
           # nunca definida en este workflow). No es secreto, booleano publico.
           echo "ASSISTANT_AI_ENABLED=true" >> functions/.env
           {
-            if [ "${NATIVE_QUIZ_PUBLISH_CONSENT:-false}" = 'true' ]; then
+            if [ "${NATIVE_QUIZ_RULES_READY:-false}" = 'true' ] && [ "${NATIVE_QUIZ_PUBLISH_CONSENT:-false}" = 'true' ]; then
               printf '%s\n' 'NATIVE_QUIZ_PUBLISH_ENABLED=true'
             else
               printf '%s\n' 'NATIVE_QUIZ_PUBLISH_ENABLED=false'

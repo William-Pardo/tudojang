@@ -8,7 +8,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { db, isFirebaseConfigured } from '../../firebase/config';
 import type { AsignacionAcademica, DestinatarioAsignacion, TipoDestinatarioAsignacion } from '../../models/academico/asignacion';
 import type { MomentoAsignacion } from '../../models/academico';
-import type { RecursoAcademico } from '../../models/academico/recurso';
+import type { RecursoBiblioteca } from '../../models/academico/recurso';
 import type {
   AsignacionCentroEstudios,
   ActualizarAsignacionRequest,
@@ -46,7 +46,7 @@ interface ValidateAsignacionInput {
    * viene ausente, validateAsignacion/publishAsignacion se saltan todo el
    * chequeo de recurso (no hay nada que aprobar/matchear).
    */
-  recurso?: RecursoAcademico;
+  recurso?: RecursoBiblioteca;
 }
 
 type ValidateAsignacionResult =
@@ -284,10 +284,12 @@ export function publishAsignacion({
   return {
     ...asignacion,
     recursoId: recurso.id,
-    externalFileId: recurso.externalFileId,
-    youtubeVideoId: recurso.youtubeVideoId ?? null,
-    mimeType: recurso.mimeType,
-    tipoRecurso: recurso.ficha?.tipo ?? (recurso.youtubeVideoId ? 'video' : undefined),
+    ...(recurso.origen === 'nativo' ? {} : {
+      externalFileId: recurso.externalFileId,
+      youtubeVideoId: recurso.youtubeVideoId ?? null,
+      mimeType: recurso.mimeType,
+    }),
+    tipoRecurso: recurso.ficha?.tipo ?? (recurso.origen !== 'nativo' && recurso.youtubeVideoId ? 'video' : undefined),
     estado: 'publicada',
     creadoPorUid: publicadoPorUid,
     actualizadoEn: new Date().toISOString(),
@@ -401,7 +403,7 @@ export interface AsignarMaterialAJornadaInput {
    * grados) sobre la jornada sin publicar material real (ver Paso 1 de
    * AsignarMaterialWizard, ya no obliga a elegir recurso).
    */
-  recurso?: RecursoAcademico;
+  recurso?: RecursoBiblioteca;
   recursoId?: string;
   tipoDestinatario: TipoDestinatarioAsignacion;
   grupoObjetivo: string;

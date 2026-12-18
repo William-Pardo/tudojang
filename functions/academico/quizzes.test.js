@@ -160,9 +160,19 @@ test('attempt state returns only the linked student history for one assignment',
   firestore.seed('tenants/tenant-1/quizzes/quiz-1/attempts/other', { id: 'other', assignmentId: 'assignment-1', studentId: 'student-1', submittedByUid: 'other-user', submittedAt: '2026-12-16', score: 7, maxScore: 7, status: 'auto_graded', pendingGrading: false });
   const state = require('./quizzes').crearServicioGetQuizAttemptState({ firestore });
   assert.deepEqual(await state({ tenantId: 'tenant-1', quizId: 'quiz-1', assignmentId: 'assignment-1', studentId: 'student-1' }, student()), {
-    attemptsUsed: 1, attempt: { attemptId: 'attempt-student-1-one', assignmentId: 'assignment-1', score: 2, maxScore: 7, status: 'pending', pendingGrading: true },
+    attemptsUsed: 2, attempt: { attemptId: 'attempt-student-1-one', assignmentId: 'assignment-1', score: 2, maxScore: 7, status: 'pending', pendingGrading: true },
   });
   await assert.rejects(() => state({ tenantId: 'tenant-1', quizId: 'quiz-1', assignmentId: 'assignment-1', studentId: 'student-1' }, teacher()), { code: 'permission-denied' });
+});
+
+test('attempt state restores history submitted by the student previous linked account', async () => {
+  const firestore = firestoreFake(); seedAttemptData(firestore);
+  firestore.seed('estudiantes/student-1', { ...activeProfile, authUid: 'new-user' });
+  firestore.seed('tenants/tenant-1/quizzes/quiz-1/attempts/legacy', { id: 'legacy', assignmentId: 'assignment-1', studentId: 'student-1', submittedByUid: 'old-user', submittedAt: '2026-12-16', score: 7, maxScore: 7, status: 'auto_graded', pendingGrading: false });
+  const state = require('./quizzes').crearServicioGetQuizAttemptState({ firestore });
+  assert.deepEqual(await state({ tenantId: 'tenant-1', quizId: 'quiz-1', assignmentId: 'assignment-1', studentId: 'student-1' }, { auth: { uid: 'new-user', token: { tenantId: 'tenant-1', rol: 'Estudiante' } } }), {
+    attemptsUsed: 1, attempt: { attemptId: 'legacy', assignmentId: 'assignment-1', score: 7, maxScore: 7, status: 'auto_graded', pendingGrading: false },
+  });
 });
 
 test('quiz access rejects inactive, unavailable, and unlinked assignments before reads or attempts', async () => {
