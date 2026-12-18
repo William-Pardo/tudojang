@@ -126,6 +126,46 @@ function crearServicioObtenerQuizEstudiante({ firestore, now = () => new Date() 
   };
 }
 
+function draftRef(quiz, assignmentId, studentId) {
+  return quiz.collection('drafts').doc(assignmentId).collection('students').doc(studentId);
+}
+
+function crearServicioSaveQuizDraft({ firestore }) {
+  return async (data, context) => {
+    const auth = authOf(context);
+    const tenantId = idOf(data?.tenantId, 'tenantId');
+    tenantOf(tenantId, auth);
+    const quizId = idOf(data?.quizId, 'quizId');
+    const assignmentId = idOf(data?.assignmentId, 'assignmentId', 500);
+    const studentId = idOf(data?.studentId, 'studentId');
+    const { quiz } = refsOf(firestore, tenantId, quizId);
+    return firestore.runTransaction(async tx => {
+      await authorizeStudentQuiz({ firestore, tenantId, quizId, assignmentId, studentId, auth,
+        submittedAt: new Date(), read: ref => tx.get(ref) });
+      const prior = await tx.get(quiz.collection('attempts').where('assignmentId', '==', assignmentId)
+        .where('studentId', '==', studentId).limit(MAX_ATTEMPTS));
+      if (prior.docs.length !== data.attemptsUsed || prior.docs.length >= MAX_ATTEMPTS
+        || prior.docs.some(doc => doc.data().pendingGrading)) throw error('failed-precondition', 'Actualiza el intento');
+      const snapshot = await tx.get(quiz);
+      if (!snapshot.exists) throw assignmentDenied();
+      const questions = normalizeQuestions(snapshot.data());
+      const invalid = () => error('invalid-argument', 'Borrador inválido');
+      if (!Array.isArray(data.answers) || data.answers.length > questions.length) throw invalid();
+      const seen = new Set();
+      const answers = data.answers.map(({ questionId, value } = {}) => {
+        const q = questions.find(item => item.id === questionId);
+        if (!q || seen.has(questionId) || typeof value !== 'string' || !value.trim() || value.length > 2000
+          || (q.type === 'multiple-choice' && !q.opciones.includes(value))) throw invalid();
+        seen.add(questionId);
+        return { questionId, value };
+      });
+      tx.set(draftRef(quiz, assignmentId, studentId), { answers, total: questions.length,
+        attemptsUsed: data.attemptsUsed, uid: auth.uid, updatedAt: new Date().toISOString() });
+      return { saved: true };
+    });
+  };
+}
+
 function crearServicioGetQuizAttemptState({ firestore, now = () => new Date() }) {
   return async (data, context) => {
     const auth = authOf(context); const tenantId = idOf(data?.tenantId, 'tenantId');
@@ -137,7 +177,10 @@ function crearServicioGetQuizAttemptState({ firestore, now = () => new Date() })
       .get();
     const attempts = snapshot.docs.map((doc) => doc.data()).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt) || b.id.localeCompare(a.id));
     const attempt = attempts.find((item) => item.pendingGrading) ?? attempts[0];
-    return { attemptsUsed: attempts.length, attempt: attempt ? resultOf(attempt) : null };
+    const draft = (await draftRef(refsOf(firestore, tenantId, quizId).quiz, assignmentId, studentId).get()).data();
+    const current = draft?.uid === auth.uid && draft.attemptsUsed === attempts.length && draft.answers.length > 0;
+    return { attemptsUsed: attempts.length, attempt: attempt ? resultOf(attempt) : null,
+      ...(current && { draft: { answers: draft.answers, total: draft.total } }) };
   };
 }
 
@@ -180,6 +223,7 @@ function crearServicioSubmitQuizAttempt({ firestore, now = () => new Date().toIS
       const metricRef = metrics.doc(assignmentId); const [metricSnap, prior] = await Promise.all([transaction.get(metricRef), transaction.get(quiz.collection('attempts').where('assignmentId', '==', assignmentId).where('studentId', '==', studentId).limit(MAX_ATTEMPTS))]);
       if (prior.docs.length >= MAX_ATTEMPTS) throw error('resource-exhausted', 'Limite de intentos alcanzado');
       const metric = metricSnap.exists ? metricSnap.data() : {}; transaction.set(attemptRef, attempt);
+      transaction.delete(draftRef(quiz, assignmentId, studentId));
       answers.forEach((answer) => transaction.set(attemptRef.collection('answers').doc(answer.questionId), answer));
       const pendingCount = (metric.pendingGrading || 0) + (pendingGrading ? 1 : 0);
       transaction.set(metricRef, { assignmentId, latestScore: score, updatedAt: submittedAt, totalAttempts: (metric.totalAttempts || 0) + 1,
@@ -354,6 +398,7 @@ function crearServicioPublishQuiz({ firestore, now = () => new Date().toISOStrin
 }
 
 module.exports = {
+  crearServicioSaveQuizDraft,
   crearServicioGradeQuizAnswer,
   crearServicioGetQuizAttemptState,
   crearServicioListPendingQuizAnswers,

@@ -7,7 +7,7 @@ import type { AsignacionCentroEstudios } from '../../models/academico/asignacion
 import { quizEvaluationService, type QuizAttemptState } from '../../servicios/academico/quizEvaluationService';
 
 jest.mock('../../servicios/academico/quizEvaluationService', () => ({
-  quizEvaluationService: { getAttemptState: jest.fn(), submitAttempt: jest.fn() },
+  quizEvaluationService: { saveDraft: jest.fn(), getAttemptState: jest.fn(), submitAttempt: jest.fn() },
 }));
 
 const preguntas: PreguntaQuiz[] = [
@@ -137,7 +137,28 @@ describe('server-graded QuizView', () => {
       configurable: true, value: () => '123e4567-e89b-42d3-a456-426614174000',
     });
     read.mockResolvedValue({ attemptsUsed: 0, attempt: null });
+    jest.mocked(quizEvaluationService.saveDraft).mockResolvedValue(undefined);
     submit.mockResolvedValue(graded);
+  });
+
+  it('restores a half-complete quiz without charging an attempt and separates the final score', async () => {
+    const user = userEvent.setup();
+    const first = render(view());
+    await screen.findByText(/Intentos disponibles: 2/);
+    await user.click(screen.getByLabelText('Yes'));
+    await screen.findByText('Borrador guardado');
+    expect(screen.getByText('Avance 1/2 · 50%')).toBeInTheDocument();
+    expect(submit).not.toHaveBeenCalled();
+    first.unmount();
+    read.mockResolvedValueOnce({ attemptsUsed: 0, attempt: null, draft: { total: 2,
+      answers: [{ questionId: 'choice', value: 'Yes' }] } });
+    render(view());
+    await screen.findByText('Borrador recuperado');
+    expect(screen.getByLabelText('Yes')).toBeChecked();
+    await user.type(screen.getByLabelText('Explain'), 'test');
+    await user.click(send());
+    await screen.findByText(/Puntaje: 80%/);
+    expect(screen.getByText('Avance 2/2 · 100%')).toBeInTheDocument();
   });
 
   it('submits both answer types and retries the same request without consuming twice', async () => {

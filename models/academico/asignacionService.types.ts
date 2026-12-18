@@ -11,6 +11,7 @@ export type UrgenciaAsignacion = 'vencida' | 'alta' | 'media' | 'baja' | 'sin_fe
 export interface AsignacionCentroEstudios extends AsignacionAcademica {
   estadoProgreso: EstadoProgreso;
   porcentajeProgreso: number;
+  puntajeQuiz?: number;
   urgencia: UrgenciaAsignacion;
 }
 

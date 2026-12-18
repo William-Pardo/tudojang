@@ -6,6 +6,7 @@ import { quizEvaluationService } from '../../servicios/academico/quizEvaluationS
 
 jest.mock('../../servicios/academico/quizEvaluationService', () => ({
   quizEvaluationService: {
+    saveDraft: jest.fn().mockResolvedValue(undefined),
     getAttemptState: jest.fn().mockResolvedValue({ attemptsUsed: 0, attempt: null }),
     submitAttempt: jest.fn().mockResolvedValue({ score: 1, maxScore: 1, pendingGrading: false }),
   },

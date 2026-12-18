@@ -29,11 +29,12 @@ function firestoreFake() {
         && filters.every(([field, value]) => data[field] === value))
         .slice(0, cap).map(([key, data]) => ({ data: () => data, id: key.split('/').at(-1), ref: ref(key) })),
     }),
+    delete: () => documents.delete(path),
     set: async (data) => documents.set(path, data),
   });
   return {
     collection: (name) => ref(name),
-    runTransaction: async (work) => work({ get: (target) => target.get(), set: (target, data) => target.set(data) }),
+    runTransaction: async (work) => work({ delete: target => target.delete(), get: (target) => target.get(), set: (target, data) => target.set(data) }),
     seed: (path, data) => data === null ? documents.delete(path) : documents.set(path, data),
     read: (path) => documents.get(path),
     paths: (fragment) => [...documents.keys()].filter((path) => path.includes(fragment)),
@@ -101,6 +102,21 @@ const assignment = { tenantId: 'tenant-1', recursoId: 'quiz-1', estado: 'publica
 const submitInput = (key = 'one') => ({
   tenantId: 'tenant-1', quizId: 'quiz-1', assignmentId: 'assignment-1', studentId: 'student-1', idempotencyKey: key,
   answers: [{ questionId: 'mc-1', value: 'B' }, { questionId: 'open-1', value: 'Written answer' }],
+});
+
+test('autosave restores only authorized answers, never consumes attempts or revives a submitted draft', async () => {
+  const firestore = firestoreFake(); seedAttemptData(firestore);
+  const api = require('./quizzes');
+  const save = api.crearServicioSaveQuizDraft({ firestore });
+  const read = api.crearServicioGetQuizAttemptState({ firestore });
+  const input = { ...submitInput(), attemptsUsed: 0, answers: submitInput().answers.slice(0, 1) };
+  await save(input, student());
+  assert.deepEqual(await read(input, student()), { attempt: null, attemptsUsed: 0, draft: { answers: input.answers, total: 2 } });
+  await assert.rejects(() => save(input, teacher()), { code: 'permission-denied' });
+  await assert.rejects(() => save({ ...input, answers: [{ questionId: 'mc-1', value: 'X' }] }, student()), { code: 'invalid-argument' });
+  await api.crearServicioSubmitQuizAttempt({ firestore })(submitInput(), student());
+  assert.equal((await read(input, student())).draft, undefined);
+  await assert.rejects(() => save(input, student()), { code: 'failed-precondition' });
 });
 
 function seedAttemptData(firestore) {

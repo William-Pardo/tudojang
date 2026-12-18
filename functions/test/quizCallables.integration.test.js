@@ -49,7 +49,14 @@ test('quiz callables use isolated demo Firestore and enforce publication and gra
   assert.ok(quiz.preguntas.every((q) => !Object.hasOwn(q, 'respuestaCorrecta')));
 
   const submission = { ...scope, studentId, answers: [{ questionId: 'mc', value: 'B' }, { questionId: 'open', value: 'Explanation' }] };
+  const draft = { ...submission, attemptsUsed: 0, answers: submission.answers.slice(0, 1) };
+  await handlers.saveQuizDraft.run(draft, student);
+  const restored = await handlers.getQuizAttemptState.run({ ...scope, studentId }, student);
+  assert.deepEqual(restored, { attemptsUsed: 0, attempt: null, draft: { total: 2, answers: draft.answers } });
+  await assert.rejects(() => handlers.saveQuizDraft.run(draft, staff), { code: 'permission-denied' });
   const first = await handlers.submitQuizAttempt.run({ ...submission, idempotencyKey: 'first' }, student);
+  assert.equal((await handlers.getQuizAttemptState.run({ ...scope, studentId }, student)).draft, undefined);
+  await assert.rejects(() => handlers.saveQuizDraft.run(draft, student), { code: 'failed-precondition' });
   const second = await handlers.submitQuizAttempt.run({ ...submission, idempotencyKey: 'second' }, student);
   assert.equal((await handlers.getQuizAttemptState.run({ ...scope, studentId }, student)).attemptsUsed, 2);
 

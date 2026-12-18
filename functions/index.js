@@ -77,7 +77,7 @@ const {
   crearServicioPublishAsignacion,
   crearServicioPublishAsignacionesBatch,
 } = require("./academico/asignaciones");
-const { crearServicioListPendingQuizAnswers, crearServicioPublishQuiz, crearServicioGetQuizAttemptState, crearServicioObtenerQuizEstudiante, crearServicioSubmitQuizAttempt, crearServicioGradeQuizAnswer } = require("./academico/quizzes");
+const { crearServicioSaveQuizDraft, crearServicioListPendingQuizAnswers, crearServicioPublishQuiz, crearServicioGetQuizAttemptState, crearServicioObtenerQuizEstudiante, crearServicioSubmitQuizAttempt, crearServicioGradeQuizAnswer } = require("./academico/quizzes");
 const {
   crearServicioRegistrarAsistencia,
   debugPerteneceAEjecucion,
@@ -853,6 +853,10 @@ exports.publishQuiz = functionsV1.https.onCall(crearHandlerCallable(servicioPubl
 
 exports.obtenerQuizEstudiante = functionsV1.https.onCall(
   crearHandlerCallable(servicioObtenerQuizEstudiante)
+);
+
+exports.saveQuizDraft = functionsV1.https.onCall(
+  crearHandlerCallable(crearServicioSaveQuizDraft({ firestore: admin.firestore() }))
 );
 
 exports.getQuizAttemptState = functionsV1.https.onCall(
