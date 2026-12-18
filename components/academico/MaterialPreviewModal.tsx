@@ -156,7 +156,7 @@ const MaterialPreviewModal: React.FC<MaterialPreviewModalProps> = ({
   React.useEffect(() => {
     setResultadoQuiz(null);
     setRatioPdf(null);
-  }, [asignacion?.id]);
+  }, [alcanceQuiz]);
 
   // Carga el banco de preguntas real del recurso -- antes de este wire, QuizView siempre
   // caía a su pregunta demo hardcodeada sin importar el recurso.
@@ -374,9 +374,7 @@ const MaterialPreviewModal: React.FC<MaterialPreviewModalProps> = ({
                 onResultado={setResultadoQuiz}
                 repository={repository}
                 estudianteId={estudianteId}
-                estudianteNombre={estudianteNombre}
-                recursoId={asignacion.recursoId}
-                soloLectura={modoVistaPrevia !== true}
+                modoEstudiante={modoVistaPrevia !== true}
                 modoVistaPrevia={modoVistaPrevia === true}
               />
             ) : modoVistaPrevia ? (

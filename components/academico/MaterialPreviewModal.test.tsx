@@ -2,6 +2,14 @@ import React from 'react';
 import { render, screen, act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import MaterialPreviewModal from './MaterialPreviewModal';
+import { quizEvaluationService } from '../../servicios/academico/quizEvaluationService';
+
+jest.mock('../../servicios/academico/quizEvaluationService', () => ({
+  quizEvaluationService: {
+    getAttemptState: jest.fn().mockResolvedValue({ attemptsUsed: 0, attempt: null }),
+    submitAttempt: jest.fn().mockResolvedValue({ score: 1, maxScore: 1, pendingGrading: false }),
+  },
+}));
 import type { AsignacionCentroEstudios } from '../../models/academico/asignacionService.types';
 import { progresoRepository } from '../../servicios/academico/progresoRepository';
 
@@ -28,6 +36,10 @@ const asignacion: AsignacionCentroEstudios = {
 describe('MaterialPreviewModal', () => {
   beforeEach(() => {
     localStorage.clear();
+    jest.clearAllMocks();
+    Object.defineProperty(crypto, 'randomUUID', {
+      configurable: true, value: () => '123e4567-e89b-42d3-a456-426614174000',
+    });
     // jsdom no implementa URL.createObjectURL/revokeObjectURL -- el flujo de blob
     // autenticado del proxy los necesita para armar la URL local del <video>/<img>.
     URL.createObjectURL = jest.fn().mockReturnValue('blob:mock-url');
@@ -77,7 +89,10 @@ describe('MaterialPreviewModal', () => {
       tenantId: 'tenant-1', quizId: 'r1', assignmentId: 'a1', studentId: 'est-1',
     });
     expect(obtenerQuiz).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: /enviar respuestas/i })).toBeDisabled();
+    const opcion = await screen.findByRole('radio', { name: /saludar, escuchar instrucciones/i });
+    await userEvent.click(opcion);
+    await userEvent.click(screen.getByRole('button', { name: /enviar respuestas/i }));
+    expect(await screen.findByText(/quiz aprobado/i)).toBeInTheDocument();
   });
 
   it.each([
@@ -195,6 +210,8 @@ describe('MaterialPreviewModal', () => {
     expect(quizService.obtenerQuizParaEstudiante).not.toHaveBeenCalled();
     expect(repository.leerQuiz).not.toHaveBeenCalled();
     expect(repository.guardarQuiz).not.toHaveBeenCalled();
+    expect(quizEvaluationService.getAttemptState).not.toHaveBeenCalled();
+    expect(quizEvaluationService.submitAttempt).not.toHaveBeenCalled();
   });
 
   it('guarda avance PDF en el repositorio inyectado al sincronizar', async () => {
