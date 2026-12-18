@@ -25,6 +25,13 @@ function clean(value) {
 }
 
 const MAX_ATTEMPTS = 2;
+const GRADING_PAGE_SIZE = 20;
+
+// Reordering nonnegative terms can change the sum by a few ULPs.
+function totalsAgree(a, b, count) {
+  return Number.isFinite(a) && Number.isFinite(b)
+    && Math.abs(a - b) <= Number.EPSILON * Math.max(Math.abs(a), Math.abs(b)) * Math.max(1, count);
+}
 const tenantOf = (tenantId, auth) => {
   if (auth.token?.tenantId !== tenantId) throw error('permission-denied', 'Tenant no autorizado');
 };
@@ -141,7 +148,7 @@ function crearServicioSubmitQuizAttempt({ firestore, now = () => new Date().toIS
     const key = idOf(data?.idempotencyKey, 'idempotencyKey'); tenantOf(tenantId, auth);
     if (auth.token?.rol !== 'Estudiante') throw assignmentDenied();
     if (!Array.isArray(data?.answers)) throw error('invalid-argument', 'answers es obligatorio');
-    const { quiz, assignments, metrics } = refsOf(firestore, tenantId, quizId); const attemptId = `attempt-${studentId}-${key}`;
+    const { quiz, metrics } = refsOf(firestore, tenantId, quizId); const attemptId = `attempt-${studentId}-${key}`;
     return firestore.runTransaction(async (transaction) => {
       const submittedAt = now(); const attemptRef = quiz.collection('attempts').doc(attemptId);
       const { assignment } = await authorizeStudentQuiz({
@@ -174,9 +181,108 @@ function crearServicioSubmitQuizAttempt({ firestore, now = () => new Date().toIS
       if (prior.docs.length >= MAX_ATTEMPTS) throw error('resource-exhausted', 'Limite de intentos alcanzado');
       const metric = metricSnap.exists ? metricSnap.data() : {}; transaction.set(attemptRef, attempt);
       answers.forEach((answer) => transaction.set(attemptRef.collection('answers').doc(answer.questionId), answer));
+      const pendingCount = (metric.pendingGrading || 0) + (pendingGrading ? 1 : 0);
       transaction.set(metricRef, { assignmentId, latestScore: score, updatedAt: submittedAt, totalAttempts: (metric.totalAttempts || 0) + 1,
-        completedAttempts: (metric.completedAttempts || 0) + (pendingGrading ? 0 : 1), pendingGrading: (metric.pendingGrading || 0) + (pendingGrading ? 1 : 0), completionState: pendingGrading ? 'pending' : 'completed' });
+        completedAttempts: (metric.completedAttempts || 0) + (pendingGrading ? 0 : 1), pendingGrading: pendingCount, completionState: pendingCount ? 'pending' : 'completed' });
       return resultOf(attempt);
+    });
+  };
+}
+
+const isGradingAdmin = (auth) => ['Admin', 'SuperAdmin'].includes(auth.token.rol);
+function matchesSubmissionScope(attempt, assignment, auth) {
+  if (isGradingAdmin(auth)) return true;
+  return assignment.jornadaId
+    ? attempt.jornadaAtSubmission === assignment.jornadaId
+    : attempt.jornadaAtSubmission === null && attempt.authorAtSubmission === auth.uid;
+}
+
+async function checkedGradingAssignment(firestore, read, auth, tenantId, quizId, assignmentId) {
+  const tenant = firestore.collection('tenants').doc(tenantId);
+  const assignment = (await read(tenant.collection('asignaciones').doc(assignmentId))).data();
+  if (assignment?.tenantId !== tenantId || assignment.recursoId !== quizId) throw assignmentDenied();
+  if (isGradingAdmin(auth)) return assignment;
+  if (!assignment.jornadaId) {
+    if (assignment.creadoPorUid !== auth.uid && assignment.publicadoPorUid !== auth.uid) throw assignmentDenied();
+    return assignment;
+  }
+  const jornadaId = idOf(assignment.jornadaId, 'jornadaId', 500);
+  const jornada = (await read(tenant.collection('jornadas').doc(jornadaId))).data();
+  if (jornada?.tenantId !== tenantId || jornada.instructorId !== auth.uid) throw assignmentDenied();
+  return assignment;
+}
+
+function crearServicioListPendingQuizAnswers({ firestore }) {
+  return async (data, context) => {
+    const auth = authOf(context); const tenantId = idOf(data?.tenantId, 'tenantId');
+    const quizId = idOf(data?.quizId, 'quizId'); const assignmentId = idOf(data?.assignmentId, 'assignmentId', 500);
+    tenantOf(tenantId, auth); if (!GRADERS.has(auth.token?.rol)) throw assignmentDenied();
+    const assignment = await checkedGradingAssignment(firestore, (ref) => ref.get(), auth, tenantId, quizId, assignmentId);
+    let query = refsOf(firestore, tenantId, quizId).quiz.collection('attempts')
+      .where('assignmentId', '==', assignmentId).where('pendingGrading', '==', true);
+    if (!isGradingAdmin(auth)) {
+      query = query.where('jornadaAtSubmission', '==', assignment.jornadaId || null);
+      if (!assignment.jornadaId) query = query.where('authorAtSubmission', '==', auth.uid);
+    }
+    query = query.orderBy('__name__');
+    if (data.cursor != null) query = query.startAfter(idOf(data.cursor, 'cursor', 256));
+    const pending = await query.limit(GRADING_PAGE_SIZE + 1).get();
+    const page = pending.docs.slice(0, GRADING_PAGE_SIZE);
+    const perAttempt = await Promise.all(page.filter((attempt) => matchesSubmissionScope(attempt.data(), assignment, auth)).map(async (attempt) => {
+      const answers = await attempt.ref.collection('answers').where('status', '==', 'pending').get();
+      return answers.docs.map((doc) => {
+        const { value, maxPoints, prompt } = doc.data();
+        return { attemptId: attempt.id, answerId: doc.id, studentId: attempt.data().studentId, prompt: prompt ?? doc.id, value, maxPoints };
+      });
+    }));
+    return {
+      answers: perAttempt.flat(),
+      ...(pending.docs.length > GRADING_PAGE_SIZE && { nextCursor: page.at(-1).id }),
+    };
+  };
+}
+
+function crearServicioGradeQuizAnswer({ firestore, now = () => new Date().toISOString() }) {
+  return async (data, context) => {
+    const auth = authOf(context); const tenantId = idOf(data?.tenantId, 'tenantId'); const quizId = idOf(data?.quizId, 'quizId');
+    const attemptId = idOf(data?.attemptId, 'attemptId', 256); const answerId = idOf(data?.answerId, 'answerId');
+    tenantOf(tenantId, auth); if (!GRADERS.has(auth.token?.rol)) throw error('permission-denied', 'No autorizado para calificar');
+    if (!Number.isFinite(data?.points) || data.points < 0) throw error('invalid-argument', 'Puntaje invalido');
+    const { quiz, metrics } = refsOf(firestore, tenantId, quizId); const attemptRef = quiz.collection('attempts').doc(attemptId);
+    const answerRef = attemptRef.collection('answers').doc(answerId);
+    return firestore.runTransaction(async (transaction) => {
+      const attemptSnap = await transaction.get(attemptRef); if (!attemptSnap.exists) throw error('not-found', 'Intento no encontrado');
+      const oldAttempt = attemptSnap.data(); const assignmentId = idOf(oldAttempt.assignmentId, 'assignmentId', 500);
+      if (data.assignmentId != null && data.assignmentId !== assignmentId) throw assignmentDenied();
+      const assignment = await checkedGradingAssignment(firestore, (ref) => transaction.get(ref), auth, tenantId, quizId, assignmentId);
+      if (!matchesSubmissionScope(oldAttempt, assignment, auth)) throw assignmentDenied();
+      const stored = (await transaction.get(attemptRef.collection('answers'))).docs;
+      const answer = stored.find((doc) => doc.id === answerId)?.data();
+      if (!answer) throw error('not-found', 'Respuesta no encontrada');
+      if (!oldAttempt.pendingGrading || answer.status !== 'pending') throw error('invalid-argument', 'Calificacion invalida');
+      const answers = stored.map((doc) => doc.data()); const sum = (field) => answers.reduce((total, item) => total + item[field], 0);
+      const originalScore = sum('awardedPoints'); const maxScore = sum('maxPoints');
+      if ((oldAttempt.submittedAnswerCount !== undefined && oldAttempt.submittedAnswerCount !== answers.length)
+        || answers.some((item) => !['pending', 'auto_graded', 'manual_graded'].includes(item.status) || !Number.isFinite(item.maxPoints)
+          || item.maxPoints <= 0 || !Number.isFinite(item.awardedPoints) || item.awardedPoints < 0 || item.awardedPoints > item.maxPoints
+          || (item.status === 'pending' && item.awardedPoints !== 0)) || !Number.isFinite(oldAttempt.maxScore) || !Number.isFinite(maxScore)
+        || (maxScore > oldAttempt.maxScore && !totalsAgree(maxScore, oldAttempt.maxScore, answers.length))
+        || !totalsAgree(originalScore, oldAttempt.score, answers.length)) throw error('failed-precondition', 'No se puede verificar el puntaje original del intento.');
+      if (data.points > answer.maxPoints) throw error('invalid-argument', 'Calificacion invalida');
+      const gradedAt = now(); const updatedAnswer = { ...answer, awardedPoints: data.points, status: 'manual_graded', feedback: clean(data.feedback), gradedByUid: auth.uid, gradedAt };
+      const pendingGrading = stored.some((doc) => doc.id !== answerId && doc.data().status === 'pending');
+      const updatedAttempt = { ...oldAttempt, score: originalScore + data.points, pendingGrading, status: pendingGrading ? 'pending' : 'manual_graded', gradedAt };
+      const metricRef = metrics.doc(assignmentId); const metricSnap = await transaction.get(metricRef); const metric = metricSnap.exists ? metricSnap.data() : { totalAttempts: 1, completedAttempts: 0, pendingGrading: 1 };
+      const completed = pendingGrading ? 0 : 1;
+      const pendingCount = Math.max(pendingGrading ? 1 : 0, (metric.pendingGrading || 0) - completed);
+      transaction.set(answerRef, updatedAnswer);
+      transaction.set(attemptRef, updatedAttempt);
+      transaction.set(metricRef, {
+        ...metric, assignmentId, pendingGrading: pendingCount,
+        completedAttempts: (metric.completedAttempts || 0) + completed, latestScore: updatedAttempt.score,
+        completionState: pendingCount ? 'pending' : 'completed', updatedAt: gradedAt,
+      });
+      return resultOf(updatedAttempt);
     });
   };
 }
@@ -219,6 +325,11 @@ function crearServicioPublishQuiz({ firestore, now = () => new Date().toISOStrin
     if (auth.token?.tenantId !== tenantId) throw error('permission-denied', 'Tenant no autorizado');
     if (!GRADERS.has(auth.token?.rol)) throw error('permission-denied', 'No tienes permiso para publicar quizzes.');
 
+    // Keep disabled until the staff-only question bank rules are deployed and verified.
+    if (process.env.NATIVE_QUIZ_PUBLISH_ENABLED !== 'true') {
+      throw error('failed-precondition', 'La publicación de quizzes no está habilitada.');
+    }
+
     const title = typeof data?.title === 'string' ? clean(data.title) : '';
     if (!title || title.length > 120) throw error('invalid-argument', 'El título del quiz debe tener entre 1 y 120 caracteres.');
     const preguntas = validatePublishedQuestions(data.questions);
@@ -243,7 +354,9 @@ function crearServicioPublishQuiz({ firestore, now = () => new Date().toISOStrin
 }
 
 module.exports = {
+  crearServicioGradeQuizAnswer,
   crearServicioGetQuizAttemptState,
+  crearServicioListPendingQuizAnswers,
   crearServicioObtenerQuizEstudiante,
   crearServicioPublishQuiz,
   crearServicioSubmitQuizAttempt,
