@@ -1,7 +1,7 @@
 import React from 'react';
 import type { AsignacionAcademica, DestinatarioAsignacion } from '../../models/academico/asignacion';
 import type { MomentoAsignacion } from '../../models/academico';
-import type { RecursoAcademico } from '../../models/academico/recurso';
+import type { RecursoAcademico, RecursoBiblioteca } from '../../models/academico/recurso';
 import { useAuth } from '../../context/AuthContext';
 import { listarRecursosAprobados } from '../../servicios/academico/bibliotecaService';
 import { obtenerContextoJornada, type OpcionJornada } from '../../servicios/academico/jornadaContextService';
@@ -50,8 +50,9 @@ import {
   IconoImagen,
 } from '../../components/Iconos';
 import ModalConfirmacion from '../../components/ModalConfirmacion';
+import QuizGradingPanel from '../../components/academico/QuizGradingPanel';
 
-const recursosAprobados: RecursoAcademico[] = [
+const recursosAprobados: RecursoBiblioteca[] = [
   {
     id: 'recurso-pdf',
     tenantId: 'tenant-demo',
@@ -194,13 +195,13 @@ const normalizarTagComparacion = (tag: string) => tag.trim().toLowerCase();
 // Cuenta cuantos tags del recurso coinciden con los del programa. El asistente
 // (Paso 1) usa el conteo para su badge; la priorizacion de la lista sigue
 // usando el booleano derivado (coincideTagsConPrograma).
-function contarTagsCoincidentesConPrograma(recurso: RecursoAcademico, tagsPrograma: string[]): number {
+function contarTagsCoincidentesConPrograma(recurso: RecursoBiblioteca, tagsPrograma: string[]): number {
   if (tagsPrograma.length === 0) return 0;
   const tagsProgramaNormalizados = tagsPrograma.map(normalizarTagComparacion);
   return (recurso.ficha?.tags ?? []).filter((tag) => tagsProgramaNormalizados.includes(normalizarTagComparacion(tag))).length;
 }
 
-function coincideTagsConPrograma(recurso: RecursoAcademico, tagsPrograma: string[]): boolean {
+function coincideTagsConPrograma(recurso: RecursoBiblioteca, tagsPrograma: string[]): boolean {
   return contarTagsCoincidentesConPrograma(recurso, tagsPrograma) > 0;
 }
 
@@ -262,6 +263,7 @@ type AsignacionPublicadaLocal = AsignacionAcademica & {
 
 interface JornadaPublicacionLocal {
   id: string;
+  instructorId?: string;
   fecha: string;
   dia: string;
   horaInicio: string;
@@ -400,6 +402,7 @@ function mapearJornadaAPreview(
 ): JornadaPublicacionLocal {
   return {
     id: jornada.id,
+    instructorId: jornada.instructorId,
     fecha: jornada.fecha,
     dia: INDICE_A_DIA_SEMANA[new Date(`${jornada.fecha}T12:00:00Z`).getUTCDay()],
     horaInicio: jornada.horaInicio,
@@ -463,7 +466,7 @@ function generarJornadasLocalesPrograma(programa: ProgramaAcademicoAsignacion): 
 }
 
 interface AsignacionesViewProps {
-  recursos?: RecursoAcademico[];
+  recursos?: RecursoBiblioteca[];
   tenantId?: string;
   jornadaId?: string;
   usuarioId?: string;
@@ -502,7 +505,7 @@ const AsignacionesView: React.FC<AsignacionesViewProps> = ({
   const { usuario } = useAuth();
   const tenantId = usuario?.tenantId ?? 'tenant-local';
   const usuarioId = usuario?.id ?? 'maestro-local';
-  const [recursosDisponibles, setRecursosDisponibles] = React.useState<RecursoAcademico[]>(recursos ?? []);
+  const [recursosDisponibles, setRecursosDisponibles] = React.useState<RecursoBiblioteca[]>(recursos ?? []);
   const [recursoId, setRecursoId] = React.useState(recursos?.[0]?.id ?? '');
   const [tipoDestinatario, setTipoDestinatario] = React.useState<DestinatarioAsignacion['tipo']>('grupo');
   const [grupo, setGrupo] = React.useState('');
@@ -820,6 +823,12 @@ const AsignacionesView: React.FC<AsignacionesViewProps> = ({
   }, [tenantId]);
 
   const jornadaActiva = jornadasProgramaActivas[Math.min(jornadaActivaIndex, Math.max(jornadasProgramaActivas.length - 1, 0))];
+  const puedeCalificarJornada = !!usuario?.id && !!usuario.tenantId && (
+    puedeElegirInstructor || (
+      [RolUsuario.Maestro, RolUsuario.Editor, RolUsuario.Asistente].includes(usuario.rol)
+      && jornadaActiva?.instructorId === usuario.id
+    )
+  );
   const cerrarModalPrograma = () => {
     setConfirmacionProgramaAbierta(false);
     setConfirmacionCierreProgramaAbierta(false);
@@ -932,7 +941,7 @@ const AsignacionesView: React.FC<AsignacionesViewProps> = ({
     }
 
     let activo = true;
-    listarRecursosAprobados(tenantId)
+    listarRecursosAprobados(tenantId, true)
       .then((recursosAprobadosTenant) => {
         if (!activo) return;
         if (recursosAprobadosTenant.length === 0) {
@@ -1888,7 +1897,8 @@ const AsignacionesView: React.FC<AsignacionesViewProps> = ({
                   {asignacionesClaseActiva.map((asignacion) => {
                     const expandido = filaExpandidaId === asignacion.id;
                     const gradosAsignacion = asignacion.destinatario.grados ?? [];
-                    const mimeTypeAsignacion = recursosDisponibles.find((item) => item.id === asignacion.recursoId)?.mimeType ?? 'application/pdf';
+                    const recursoAsignado = recursosDisponibles.find((item) => item.id === asignacion.recursoId);
+                    const mimeTypeAsignacion = recursoAsignado && recursoAsignado.origen !== 'nativo' ? recursoAsignado.mimeType : 'application/x-quiz';
                     return (
                       <li key={asignacion.id} className="min-w-0 rounded-2xl border border-gray-200 bg-white dark:border-white/10 dark:bg-gray-900">
                         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3 p-3">
@@ -1934,6 +1944,10 @@ const AsignacionesView: React.FC<AsignacionesViewProps> = ({
                             </button>
                           </div>
                         </div>
+                        {expandido && puedeCalificarJornada && asignacion.tenantId === tenantId
+                          && asignacion.tipoRecurso === 'quiz' && asignacion.recursoId && (
+                          <QuizGradingPanel key={usuarioId} scope={{ tenantId, quizId: asignacion.recursoId, assignmentId: asignacion.id }} />
+                        )}
                         {expandido && (
                           <dl className="grid gap-2 border-t border-gray-100 p-3 text-xs font-bold text-gray-500 dark:border-white/10 sm:grid-cols-2">
                             <div><dt className="text-[9px] font-black uppercase tracking-widest text-gray-400">Momento</dt><dd>{asignacion.momento}</dd></div>

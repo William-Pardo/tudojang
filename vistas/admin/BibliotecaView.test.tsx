@@ -82,11 +82,22 @@ describe('BibliotecaView', () => {
       return;
     }
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Vista previa de Guardia' }));
+    const invoker = await screen.findByRole('button', { name: 'Vista previa de Guardia' });
+    await userEvent.click(invoker);
+    await screen.findByRole('dialog');
+    const close = screen.getByRole('button', { name: 'Cerrar' });
+    expect(close).toHaveFocus();
     expect(await screen.findByText('Explica la guardia.')).toBeInTheDocument();
     expect(screen.getByText('Respuesta abierta')).toBeInTheDocument();
     expect(screen.getByText('Alta')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /editar preguntas|eliminar guardia|enviar/i })).not.toBeInTheDocument();
+    await userEvent.tab();
+    expect(invoker).not.toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(close).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(invoker).toHaveFocus();
     expect(leer).toHaveBeenCalledWith('tenant-real', 'native-1');
   });
 

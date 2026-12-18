@@ -68,12 +68,18 @@ jest.mock('../../servicios/academico/jornadaContextService', () => ({
 }));
 import { obtenerContextoJornada } from '../../servicios/academico/jornadaContextService';
 
+let mockRol = 'Editor';
+jest.mock('../../components/academico/QuizGradingPanel', () => ({
+  __esModule: true,
+  default: ({ scope }: { scope: { assignmentId: string } }) => <section aria-label="Calificar quiz">{scope.assignmentId}</section>,
+}));
+
 jest.mock('../../context/AuthContext', () => ({
   useAuth: () => ({
     usuario: {
       id: 'maestro-real',
       tenantId: 'tenant-real',
-      rol: 'Editor',
+      rol: mockRol,
       email: 'maestro@test.com',
     },
   }),
@@ -397,6 +403,33 @@ describe('hidratacion real de asignaciones tras un reload (listarAsignacionesPor
     (listarRecursosAprobados as jest.Mock).mockResolvedValue([materialA, materialB]);
   });
 
+  it.each([
+    ['Admin', 'quiz', true],
+    ['Maestro', 'quiz', true],
+    ['Admin', 'pdf', false],
+    ['Editor', 'quiz', false],
+    ['Estudiante', 'quiz', false],
+  ] as const)('gates expanded grading for %s and resource %s', async (rol, tipoRecurso, expected) => {
+    mockRol = rol;
+    try {
+      (listarAsignacionesPorTenant as jest.Mock).mockResolvedValue([{ ...asignacionHidratada, tipoRecurso }]);
+      const repositoryJornada = crearRepoJornadaFake({
+        listarJornadasPorTenant: jest.fn().mockResolvedValue([{
+          id: JORNADA_SINTETICA_ID, programaId: PROGRAMA_ID_DEMO, fecha: '2026-07-01',
+          estado: 'borrador', tenantId: 'tenant-real', instructorId: rol === 'Maestro' ? 'maestro-real' : 'otro',
+        }]),
+      });
+      renderVista({ repositoryJornada });
+      const row = await screen.findByRole('button', { name: new RegExp(materialA.nombre), expanded: false });
+      expect(screen.queryByRole('region', { name: 'Calificar quiz' })).not.toBeInTheDocument();
+      await userEvent.click(row);
+      const panel = screen.queryByRole('region', { name: 'Calificar quiz' });
+      if (expected) expect(panel).toHaveTextContent(asignacionHidratada.id);
+      else expect(panel).not.toBeInTheDocument();
+    } finally {
+      mockRol = 'Editor';
+    }
+  });
   it('hidrata asignaciones publicadas reales del tenant al montar, sin necesidad de crear nada en esta sesion', async () => {
     (listarAsignacionesPorTenant as jest.Mock).mockResolvedValue([asignacionHidratada]);
     renderVista();

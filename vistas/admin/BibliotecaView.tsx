@@ -63,6 +63,8 @@ function VistaPreviaQuizNativo({ recurso, leer, onCerrar }: {
   leer: typeof defaultBibliotecaService.obtenerPreguntasPreviewQuizNativo;
   onCerrar: () => void;
 }) {
+  const dialogRef = React.useRef<HTMLDivElement>(null);
+  const previousFocus = React.useRef<HTMLElement | null>(null);
   const [preguntas, setPreguntas] = React.useState<PreguntaQuizNativa[] | null>(null);
   const [error, setError] = React.useState(false);
   React.useEffect(() => {
@@ -73,8 +75,27 @@ function VistaPreviaQuizNativo({ recurso, leer, onCerrar }: {
     return () => { activo = false; };
   }, [leer, recurso.id, recurso.tenantId]);
 
+  React.useEffect(() => {
+    previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    const focusable = () => dialog?.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+    focusable()?.[0]?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); onCerrar(); return; }
+      if (event.key !== 'Tab') return;
+      const items = focusable();
+      if (!items?.length) { event.preventDefault(); dialog?.focus(); return; }
+      const first = items[0]; const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => { document.removeEventListener('keydown', onKeyDown); previousFocus.current?.focus(); };
+  }, [onCerrar]);
+
+
   return (
-    <div role="dialog" aria-modal="true" aria-label={recurso.tituloVisible}
+    <div ref={dialogRef} role="dialog" tabIndex={-1} aria-modal="true" aria-label={recurso.tituloVisible}
       className="fixed inset-0 z-[130] flex items-start justify-center overflow-y-auto bg-black/40 p-8">
       <div className="w-full max-w-2xl rounded-2xl bg-white p-6 dark:bg-gray-900">
         <h3>{recurso.tituloVisible}</h3>

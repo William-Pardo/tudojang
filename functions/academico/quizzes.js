@@ -134,7 +134,7 @@ function crearServicioGetQuizAttemptState({ firestore, now = () => new Date() })
     await authorizeStudentQuiz({ firestore, tenantId, quizId, assignmentId, studentId, auth, submittedAt: now() });
     const snapshot = await refsOf(firestore, tenantId, quizId).quiz.collection('attempts')
       .where('assignmentId', '==', assignmentId).where('studentId', '==', studentId)
-      .where('submittedByUid', '==', auth.uid).get();
+      .get();
     const attempts = snapshot.docs.map((doc) => doc.data()).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt) || b.id.localeCompare(a.id));
     const attempt = attempts.find((item) => item.pendingGrading) ?? attempts[0];
     return { attemptsUsed: attempts.length, attempt: attempt ? resultOf(attempt) : null };

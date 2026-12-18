@@ -5,7 +5,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const bash = process.env.BASH || "bash";
+const bashCandidates = [
+  process.env.BASH,
+  process.env.PROGRAMFILES && path.join(process.env.PROGRAMFILES, "Git", "bin", "bash.exe"),
+  process.env["PROGRAMFILES(X86)"] && path.join(process.env["PROGRAMFILES(X86)"], "Git", "bin", "bash.exe"),
+  process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "Programs", "Git", "bin", "bash.exe"),
+  "bash",
+].filter(Boolean);
+const bash = bashCandidates.find(candidate => candidate === "bash" || fs.existsSync(candidate));
+assert.ok(bash, "Bash is required for workflow shell-contract tests (install Git for Windows or set BASH)");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const workflow = fs.readFileSync(
   path.join(root, ".github", "workflows", "deploy.yml"),
@@ -31,10 +39,18 @@ test("deploys the native quiz compatibility rollout in release order", () => {
 test("keeps native quiz authoring off unless a repository variable enables it", () => {
   assert.ok(
     workflow.includes(
-      "VITE_NATIVE_QUIZ_AUTHORING: ${{ vars.VITE_NATIVE_QUIZ_AUTHORING }}"
+      "VITE_NATIVE_QUIZ_AUTHORING: ${{ vars.NATIVE_QUIZ_RULES_READY == 'true' && vars.VITE_NATIVE_QUIZ_AUTHORING == 'true' && 'true' || 'false' }}"
     ),
     "native quiz authoring is sourced only from the repository variable"
   );
+});
+
+test("requires explicit rules readiness before enabling native authoring or publishing", () => {
+  assert.ok(workflow.includes("NATIVE_QUIZ_RULES_READY: ${{ vars.NATIVE_QUIZ_RULES_READY }}"));
+  assert.match(workflow, /NATIVE_QUIZ_RULES_READY:\s*\$\{\{ vars\.NATIVE_QUIZ_RULES_READY \}\}/);
+  assert.match(workflow, /NATIVE_QUIZ_RULES_READY:-false/);
+  assert.ok(workflow.includes("vars.VITE_NATIVE_QUIZ_AUTHORING == 'true'"));
+  assert.ok(stepIndex("Deploy to Firebase Hosting") < workflow.indexOf("--only firestore:rules"));
 });
 const deploy = workflow.split("\n  build_and_deploy:")[1];
 
@@ -94,6 +110,7 @@ test("writes an explicit false Functions runtime flag unless consent is exactly 
     const env = { ...process.env };
     delete env.NATIVE_QUIZ_PUBLISH_CONSENT;
     if (value !== undefined) env.NATIVE_QUIZ_PUBLISH_CONSENT = value;
+    env.NATIVE_QUIZ_RULES_READY = value === 'true' ? 'true' : 'false';
     // Execute only the dotenv emitter, sending the generated line to stdout.
     const result = spawnSync(bash, ["-c", nativeFlag[0].replace(" >> functions/.env", "")], {
       env,
