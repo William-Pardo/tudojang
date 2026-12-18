@@ -5,25 +5,37 @@
 
 import React from 'react';
 import { quizService as defaultQuizService } from '../../servicios/academico/quizService';
-import type { PreguntaQuiz } from '../../models/academico/quiz';
+import {
+  esPreguntaMultipleChoiceNativa,
+  normalizarPreguntaQuizNativa,
+} from '../../models/academico/quiz';
+import type { PreguntaQuizNativa } from '../../models/academico/quiz';
+import type { RecursoQuizNativo } from '../../models/academico/recurso';
+import { quizEvaluationService } from '../../servicios/academico/quizEvaluationService';
 import { useNotificacion } from '../../context/NotificacionContext';
 import { IconoCerrar, IconoAgregar, IconoEliminar } from '../Iconos';
 
 const generarIdPregunta = () => `pregunta-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
-const preguntaVacia = (): PreguntaQuiz => ({
+const preguntaVacia = (): PreguntaQuizNativa => ({
   id: generarIdPregunta(),
+  type: 'multiple-choice',
   enunciado: '',
   opciones: ['', ''],
   respuestaCorrecta: '',
+  points: 1,
 });
 
-function validar(preguntas: PreguntaQuiz[]): string | null {
+function validar(preguntas: PreguntaQuizNativa[]): string | null {
   if (preguntas.length === 0) return 'Agrega al menos una pregunta.';
 
   for (const [indice, pregunta] of preguntas.entries()) {
     if (!pregunta.enunciado.trim()) return `La pregunta ${indice + 1} necesita un enunciado.`;
 
+    if (!Number.isSafeInteger(pregunta.points) || pregunta.points < 1 || pregunta.points > 1000) {
+      return `La pregunta ${indice + 1} necesita un puntaje entero entre 1 y 1000.`;
+    }
+    if (!esPreguntaMultipleChoiceNativa(pregunta)) continue;
     const opcionesValidas = pregunta.opciones.map((o) => o.trim()).filter(Boolean);
     if (opcionesValidas.length < 2) return `La pregunta ${indice + 1} necesita al menos 2 opciones.`;
 
@@ -37,11 +49,12 @@ function validar(preguntas: PreguntaQuiz[]): string | null {
 
 export interface QuizEditorModalProps {
   tenantId: string;
-  recursoId: string;
+  recursoId?: string;
   tituloRecurso: string;
   usuarioId: string;
   onCerrar: () => void;
   onGuardado?: () => void;
+  onPublicado?: (recurso: RecursoQuizNativo) => void;
   quizService?: Pick<typeof defaultQuizService, 'obtenerQuiz' | 'guardarQuiz'>;
 }
 
@@ -52,20 +65,25 @@ const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
   usuarioId,
   onCerrar,
   onGuardado,
+  onPublicado,
   quizService = defaultQuizService,
 }) => {
   const { mostrarNotificacion } = useNotificacion();
-  const [preguntas, setPreguntas] = React.useState<PreguntaQuiz[]>([]);
-  const [cargando, setCargando] = React.useState(true);
+  const [titulo, setTitulo] = React.useState('');
+  const [preguntas, setPreguntas] = React.useState<PreguntaQuizNativa[]>(() => recursoId ? [] : [preguntaVacia()]);
+  const [cargando, setCargando] = React.useState(Boolean(recursoId));
   const [guardando, setGuardando] = React.useState(false);
   const [error, setError] = React.useState('');
 
   React.useEffect(() => {
+    if (!recursoId) return;
     let activo = true;
     quizService.obtenerQuiz(tenantId, recursoId)
       .then((existentes) => {
         if (!activo) return;
-        setPreguntas(existentes && existentes.length > 0 ? existentes : [preguntaVacia()]);
+        setPreguntas(existentes && existentes.length > 0
+          ? existentes.map(normalizarPreguntaQuizNativa)
+          : [preguntaVacia()]);
       })
       .catch(() => {
         if (activo) setPreguntas([preguntaVacia()]);
@@ -76,8 +94,8 @@ const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
     return () => { activo = false; };
   }, [quizService, tenantId, recursoId]);
 
-  const actualizarPregunta = (id: string, cambios: Partial<PreguntaQuiz>) => {
-    setPreguntas((actuales) => actuales.map((p) => (p.id === id ? { ...p, ...cambios } : p)));
+  const actualizarPregunta = (id: string, cambios: Partial<PreguntaQuizNativa>) => {
+    setPreguntas((actuales) => actuales.map((p) => (p.id === id ? { ...p, ...cambios } as PreguntaQuizNativa : p)));
   };
 
   const agregarPregunta = () => {
@@ -88,7 +106,8 @@ const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
     setPreguntas((actuales) => actuales.filter((p) => p.id !== id));
   };
 
-  const actualizarOpcion = (pregunta: PreguntaQuiz, indiceOpcion: number, texto: string) => {
+  const actualizarOpcion = (pregunta: PreguntaQuizNativa, indiceOpcion: number, texto: string) => {
+    if (!esPreguntaMultipleChoiceNativa(pregunta)) return;
     const opcionAnterior = pregunta.opciones[indiceOpcion];
     const nuevasOpciones = pregunta.opciones.map((o, i) => (i === indiceOpcion ? texto : o));
     // Si la opción editada era la marcada como correcta, la respuesta correcta sigue el texto nuevo.
@@ -96,11 +115,13 @@ const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
     actualizarPregunta(pregunta.id, { opciones: nuevasOpciones, respuestaCorrecta: nuevaRespuestaCorrecta });
   };
 
-  const agregarOpcion = (pregunta: PreguntaQuiz) => {
+  const agregarOpcion = (pregunta: PreguntaQuizNativa) => {
+    if (!esPreguntaMultipleChoiceNativa(pregunta)) return;
     actualizarPregunta(pregunta.id, { opciones: [...pregunta.opciones, ''] });
   };
 
-  const eliminarOpcion = (pregunta: PreguntaQuiz, indiceOpcion: number) => {
+  const eliminarOpcion = (pregunta: PreguntaQuizNativa, indiceOpcion: number) => {
+    if (!esPreguntaMultipleChoiceNativa(pregunta)) return;
     if (pregunta.opciones.length <= 2) return;
     const opcionEliminada = pregunta.opciones[indiceOpcion];
     const nuevasOpciones = pregunta.opciones.filter((_, i) => i !== indiceOpcion);
@@ -109,14 +130,11 @@ const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
   };
 
   const guardar = async () => {
-    const preguntasLimpias = preguntas.map((p) => ({
-      ...p,
-      enunciado: p.enunciado.trim(),
-      opciones: p.opciones.map((o) => o.trim()).filter(Boolean),
-      respuestaCorrecta: p.respuestaCorrecta.trim(),
-    }));
+    const preguntasLimpias = preguntas.map((p) => esPreguntaMultipleChoiceNativa(p)
+      ? { ...p, enunciado: p.enunciado.trim(), opciones: p.opciones.map((o) => o.trim()).filter(Boolean), respuestaCorrecta: p.respuestaCorrecta.trim() }
+      : { ...p, enunciado: p.enunciado.trim() });
 
-    const mensajeError = validar(preguntasLimpias);
+    const mensajeError = !recursoId && !titulo.trim() ? 'Escribe el título del quiz.' : validar(preguntasLimpias);
     if (mensajeError) {
       setError(mensajeError);
       return;
@@ -125,9 +143,20 @@ const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
     setError('');
     setGuardando(true);
     try {
-      await quizService.guardarQuiz(tenantId, recursoId, preguntasLimpias, usuarioId);
-      mostrarNotificacion('¡Banco de preguntas guardado!', 'success');
-      onGuardado?.();
+      if (recursoId) {
+        await quizService.guardarQuiz(tenantId, recursoId, preguntasLimpias.map((pregunta) => ({
+          id: pregunta.id,
+          enunciado: pregunta.enunciado,
+          opciones: pregunta.opciones,
+          respuestaCorrecta: esPreguntaMultipleChoiceNativa(pregunta) ? pregunta.respuestaCorrecta : '',
+        })), usuarioId);
+        mostrarNotificacion('¡Banco de preguntas guardado!', 'success');
+        onGuardado?.();
+      } else {
+        const { recurso } = await quizEvaluationService.publishQuiz({ tenantId, title: titulo.trim(), questions: preguntasLimpias });
+        mostrarNotificacion('Quiz publicado.', 'success');
+        onPublicado?.(recurso);
+      }
       onCerrar();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo guardar el banco de preguntas.');
@@ -148,7 +177,7 @@ const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
           <div>
             <p className="text-[10px] font-black uppercase tracking-[0.3em] text-tkd-red">Banco de preguntas</p>
             <h3 id="modal-editar-quiz" className="mt-2 text-2xl font-black uppercase text-tkd-dark dark:text-white">
-              {tituloRecurso}
+              {recursoId ? tituloRecurso : 'Crear quiz'}
             </h3>
           </div>
           <button
@@ -165,6 +194,12 @@ const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
           <p className="mt-6 text-sm font-bold text-gray-400">Cargando preguntas...</p>
         ) : (
           <div className="mt-5 space-y-4">
+            {!recursoId && (
+              <label className="block text-sm font-bold">
+                Título del quiz
+                <input className="mt-1 block w-full rounded-xl border p-2" value={titulo} maxLength={120} onChange={(e) => setTitulo(e.target.value)} />
+              </label>
+            )}
             {error && (
               <div className="rounded-2xl bg-red-50 text-red-700 p-4 text-sm font-bold">{error}</div>
             )}
@@ -201,8 +236,27 @@ const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
                   className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm font-bold dark:border-white/10 dark:bg-gray-950/40 dark:text-white"
                 />
 
+                {!recursoId && (
+                  <div className="flex flex-wrap gap-3">
+                    <select aria-label={`Tipo de pregunta ${indicePregunta + 1}`} value={pregunta.type} onChange={(e) => {
+                      const base = { id: pregunta.id, enunciado: pregunta.enunciado, points: pregunta.points };
+                      const siguiente: PreguntaQuizNativa = e.target.value === 'open-ended'
+                        ? { ...base, type: 'open-ended', opciones: [] }
+                        : { ...base, type: 'multiple-choice', opciones: ['', ''], respuestaCorrecta: '' };
+                      setPreguntas((actuales) => actuales.map((p) => p.id === pregunta.id ? siguiente : p));
+                    }}>
+                      <option value="multiple-choice">Opción múltiple</option>
+                      <option value="open-ended">Respuesta abierta</option>
+                    </select>
+                    <label>
+                      Puntos
+                      <input type="number" min={1} max={1000} step={1} className="ml-2 w-20 rounded border p-1" aria-label={`Puntos de la pregunta ${indicePregunta + 1}`} value={pregunta.points || ''} onChange={(e) => actualizarPregunta(pregunta.id, { points: Number(e.target.value) })} />
+                    </label>
+                  </div>
+                )}
+
                 <div className="space-y-2">
-                  {pregunta.opciones.map((opcion, indiceOpcion) => (
+                  {esPreguntaMultipleChoiceNativa(pregunta) && pregunta.opciones.map((opcion, indiceOpcion) => (
                     <div key={indiceOpcion} className="flex items-center gap-2">
                       <input
                         type="radio"
@@ -229,13 +283,13 @@ const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
                       )}
                     </div>
                   ))}
-                  <button
+                  {esPreguntaMultipleChoiceNativa(pregunta) && <button
                     type="button"
                     onClick={() => agregarOpcion(pregunta)}
                     className="text-[10px] font-black uppercase tracking-widest text-tkd-blue"
                   >
                     + Agregar opción
-                  </button>
+                  </button>}
                 </div>
               </article>
             ))}
@@ -264,7 +318,7 @@ const QuizEditorModal: React.FC<QuizEditorModalProps> = ({
             disabled={cargando || guardando}
             className="rounded-2xl bg-tkd-blue px-5 py-3 text-[10px] font-black uppercase tracking-widest text-white disabled:opacity-50"
           >
-            {guardando ? 'Guardando...' : 'Guardar preguntas'}
+            {guardando ? 'Guardando...' : recursoId ? 'Guardar preguntas' : 'Publicar quiz'}
           </button>
         </div>
       </div>
