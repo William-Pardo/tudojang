@@ -63,6 +63,20 @@ const fichaMinima = {
 
 beforeEach(() => limpiarFirestoreFake());
 
+it('opts in to native resource hydration and reads its published bank by tenant and resource', async () => {
+  const native = { id: 'native', origen: 'nativo', estado: 'aprobado' };
+  const legacy = { id: 'legacy', externalFileId: 'drive', estado: 'aprobado' };
+  sembrarDoc(`tenants/${TENANT}/recursos/native`, native);
+  sembrarDoc(`tenants/${TENANT}/recursos/legacy`, legacy);
+  const preguntas = [{ id: 'open', type: 'open-ended', enunciado: 'Explain.', points: 3, opciones: [] }];
+  sembrarDoc(`tenants/${TENANT}/quizzes/native`, { tenantId: TENANT, recursoId: 'native', schemaVersion: 1, preguntas });
+
+  expect(await biblioteca.listarRecursosAprobados(TENANT)).toEqual([legacy]);
+  expect(await biblioteca.listarRecursosAprobados(TENANT, true)).toEqual(expect.arrayContaining([native, legacy]));
+  expect(await biblioteca.obtenerPreguntasPreviewQuizNativo(TENANT, 'native')).toEqual(preguntas);
+  expect(await biblioteca.obtenerPreguntasPreviewQuizNativo('other', 'native')).toEqual([]);
+});
+
 // --- Importación desde Drive ---------------------------------------------------------
 
 describe('Integracion: importar un archivo de Drive lo indexa como recurso', () => {

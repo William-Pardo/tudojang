@@ -1,7 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import type { AsignacionCentroEstudios } from '../../models/academico/asignacionService.types';
-import type { PreguntaQuiz } from '../../models/academico/quiz';
+import type { PreguntaQuiz, PreguntaQuizNativaEstudiante } from '../../models/academico/quiz';
 import { IconoCerrar, IconoPantallaCompleta, IconoSalirPantallaCompleta } from '../Iconos';
 import QuizView, { type ResultadoQuiz } from './QuizView';
 import PdfViewer from './PdfViewer';
@@ -25,7 +25,7 @@ interface MaterialPreviewModalProps {
    */
   visualizacionRepository?: VisualizacionRepository;
   driveService?: Pick<typeof defaultDriveService, 'obtenerUrlTemporal' | 'obtenerUrlTemporalRecurso' | 'obtenerBlobProtegido'>;
-  quizService?: Pick<typeof defaultQuizService, 'obtenerQuiz'>;
+  quizService?: Pick<typeof defaultQuizService, 'obtenerQuiz'> & Partial<Pick<typeof defaultQuizService, 'obtenerQuizParaEstudiante'>>;
   /** Datos del estudiante para registrar actividad académica en métricas */
   estudianteId?: string;
   estudianteNombre?: string;
@@ -87,7 +87,12 @@ const MaterialPreviewModal: React.FC<MaterialPreviewModalProps> = ({
   const [errorAcceso, setErrorAcceso] = React.useState('');
   const [textoContenido, setTextoContenido] = React.useState<string | null>(null);
   const [blobUrl, setBlobUrl] = React.useState<string | null>(null);
-  const [preguntasQuiz, setPreguntasQuiz] = React.useState<PreguntaQuiz[] | null>(null);
+  const alcanceQuiz = JSON.stringify([asignacion?.tenantId, asignacion?.recursoId, asignacion?.id, estudianteId, modoVistaPrevia]);
+  const [bancoQuiz, setBancoQuiz] = React.useState<{
+    alcance: string;
+    preguntas: Array<PreguntaQuiz | PreguntaQuizNativaEstudiante> | null;
+  } | null>(null);
+  const preguntasQuiz = bancoQuiz?.alcance === alcanceQuiz ? bancoQuiz.preguntas : null;
   const [cargandoPreguntasQuiz, setCargandoPreguntasQuiz] = React.useState(false);
   // Distingue "fallo la carga (red/permisos)" de "el quiz no tiene preguntas". Antes el catch
   // dejaba preguntasQuiz=null, el mismo valor que "sin preguntas", asi que un fallo de red se
@@ -151,31 +156,35 @@ const MaterialPreviewModal: React.FC<MaterialPreviewModalProps> = ({
   React.useEffect(() => {
     setResultadoQuiz(null);
     setRatioPdf(null);
-  }, [asignacion?.id]);
+  }, [alcanceQuiz]);
 
   // Carga el banco de preguntas real del recurso -- antes de este wire, QuizView siempre
   // caía a su pregunta demo hardcodeada sin importar el recurso.
   React.useEffect(() => {
-    setPreguntasQuiz(null);
+    setBancoQuiz(null);
     setErrorPreguntasQuiz(false);
     if (!asignacion || tipoMaterial !== 'quiz') return;
 
     let activo = true;
     setCargandoPreguntasQuiz(true);
-    // `recursoId` es opcional en el modelo (asignaciones "solo-grado" sin material real, ver
-    // AsignarMaterialWizard), pero este modal solo se abre para materiales reales -- el
-    // Centro de Estudios ya filtra esas asignaciones antes de llegar aca.
-    quizService.obtenerQuiz(asignacion.tenantId, asignacion.recursoId ?? '')
+    const { tenantId, recursoId: quizId, id: assignmentId } = asignacion;
+    const cargarPreguntas = modoVistaPrevia === true && tenantId?.trim() && quizId?.trim()
+      ? quizService.obtenerQuiz(tenantId, quizId)
+      : modoVistaPrevia !== true && tenantId?.trim() && quizId?.trim() && assignmentId?.trim()
+          && estudianteId?.trim() && quizService.obtenerQuizParaEstudiante
+        ? quizService.obtenerQuizParaEstudiante({ tenantId, quizId, assignmentId, studentId: estudianteId })
+        : Promise.reject(new Error('Faltan datos para cargar las preguntas del quiz.'));
+    cargarPreguntas
       .then((preguntas) => {
         // Exito: `preguntas` puede ser null/[] (el quiz realmente no tiene preguntas) o una
         // lista. En ambos casos NO es un error -- se limpia el flag de error.
-        if (activo) { setPreguntasQuiz(preguntas); setErrorPreguntasQuiz(false); }
+        if (activo) { setBancoQuiz({ alcance: alcanceQuiz, preguntas }); setErrorPreguntasQuiz(false); }
       })
       .catch((err) => {
         // Fallo real (red/permisos): NO es lo mismo que "sin preguntas". Se marca como error
         // para ofrecer reintentar, en vez de mentir con "no hay preguntas configuradas".
         console.warn('[MaterialPreviewModal] No se pudo cargar el banco de preguntas', err);
-        if (activo) { setPreguntasQuiz(null); setErrorPreguntasQuiz(true); }
+        if (activo) { setBancoQuiz(null); setErrorPreguntasQuiz(true); }
       })
       .finally(() => {
         if (activo) setCargandoPreguntasQuiz(false);
@@ -183,7 +192,7 @@ const MaterialPreviewModal: React.FC<MaterialPreviewModalProps> = ({
 
     return () => { activo = false; };
     // `reintentosQuiz` en las deps: al reintentar, el effect vuelve a correr y recarga de verdad.
-  }, [asignacion, tipoMaterial, quizService, reintentosQuiz]);
+  }, [asignacion, tipoMaterial, quizService, reintentosQuiz, modoVistaPrevia, estudianteId, alcanceQuiz]);
 
   React.useEffect(() => {
     setAccesoTemporal(null);
@@ -359,13 +368,14 @@ const MaterialPreviewModal: React.FC<MaterialPreviewModalProps> = ({
               </div>
             ) : preguntasQuiz && preguntasQuiz.length > 0 ? (
               <QuizView
+                key={alcanceQuiz}
                 asignacion={asignacion}
                 preguntas={preguntasQuiz}
                 onResultado={setResultadoQuiz}
                 repository={repository}
                 estudianteId={estudianteId}
-                estudianteNombre={estudianteNombre}
-                recursoId={asignacion.recursoId}
+                modoEstudiante={modoVistaPrevia !== true}
+                modoVistaPrevia={modoVistaPrevia === true}
               />
             ) : modoVistaPrevia ? (
               // VACIO en vista previa de admin: la carga fue OK pero no hay preguntas.

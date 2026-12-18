@@ -22,6 +22,7 @@ export default defineConfig(({ mode }) => {
       'process.env.VITE_FUNCTIONS_EMULATOR_HOST': JSON.stringify(getEnv('VITE_FUNCTIONS_EMULATOR_HOST')),
       'process.env.VITE_FUNCTIONS_EMULATOR_PORT': JSON.stringify(getEnv('VITE_FUNCTIONS_EMULATOR_PORT')),
       'process.env.VITE_ASSISTANT_LOCAL_URL': JSON.stringify(getEnv('VITE_ASSISTANT_LOCAL_URL')),
+      'process.env.VITE_NATIVE_QUIZ_AUTHORING': JSON.stringify(getEnv('VITE_NATIVE_QUIZ_AUTHORING')),
       'process.env.VITE_GOOGLE_PICKER_API_KEY': JSON.stringify(getEnv('VITE_GOOGLE_PICKER_API_KEY')),
       'process.env.VITE_GOOGLE_PICKER_CLIENT_ID': JSON.stringify(getEnv('VITE_GOOGLE_PICKER_CLIENT_ID')),
       'process.env.VITE_GOOGLE_PICKER_APP_ID': JSON.stringify(getEnv('VITE_GOOGLE_PICKER_APP_ID')),

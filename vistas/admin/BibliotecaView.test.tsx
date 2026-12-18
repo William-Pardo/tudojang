@@ -32,6 +32,7 @@ describe('BibliotecaView', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+    delete process.env.VITE_NATIVE_QUIZ_AUTHORING;
   });
 
   it('muestra el pipeline de Drive desconectado sin datos demo', () => {
@@ -44,6 +45,49 @@ describe('BibliotecaView', () => {
     expect(screen.getByText(/selecciona una carpeta/i)).toBeInTheDocument();
     expect(screen.queryByText(/modo demo/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/sin consumo de ia/i)).not.toBeInTheDocument();
+  });
+
+  it('oculta la creación nativa por defecto y la habilita solo con el flag exacto', () => {
+    delete process.env.VITE_NATIVE_QUIZ_AUTHORING;
+    const { rerender } = render(<BibliotecaView />);
+    expect(screen.queryByRole('button', { name: 'Crear quiz' })).not.toBeInTheDocument();
+
+    process.env.VITE_NATIVE_QUIZ_AUTHORING = 'TRUE';
+    rerender(<BibliotecaView />);
+    expect(screen.queryByRole('button', { name: 'Crear quiz' })).not.toBeInTheDocument();
+
+    process.env.VITE_NATIVE_QUIZ_AUTHORING = 'true';
+    rerender(<BibliotecaView />);
+    expect(screen.getByRole('button', { name: 'Crear quiz' })).toBeInTheDocument();
+  });
+
+  it.each([undefined, 'true'])('respects native quiz rollout (%s) and previews mixed questions read-only', async (flag) => {
+    if (flag) process.env.VITE_NATIVE_QUIZ_AUTHORING = flag;
+    const native = {
+      id: 'native-1', tenantId: 'tenant-real', origen: 'nativo', nombre: 'Guardia',
+      estado: 'aprobado', ficha: { tipo: 'quiz', disciplina: 'Taekwondo', usos: ['evaluacion'] },
+    };
+    const listar = jest.fn().mockResolvedValue([native]);
+    const leer = jest.fn().mockResolvedValue([
+      { id: 'open', type: 'open-ended', enunciado: 'Explica la guardia.', points: 3, opciones: [] },
+      { id: 'choice', type: 'multiple-choice', enunciado: 'Elige una posición.', points: 1, opciones: ['Alta', 'Baja'] },
+    ]);
+    render(<BibliotecaView tenantId="tenant-real" bibliotecaService={{
+      ...defaultBibliotecaService, listarRecursosAprobados: listar, obtenerPreguntasPreviewQuizNativo: leer,
+    }} />);
+    await waitFor(() => expect(listar).toHaveBeenCalledWith(...(flag ? ['tenant-real', true] : ['tenant-real'])));
+    if (!flag) {
+      await waitFor(() => expect(screen.queryByText('Guardia')).not.toBeInTheDocument());
+      expect(leer).not.toHaveBeenCalled();
+      return;
+    }
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Vista previa de Guardia' }));
+    expect(await screen.findByText('Explica la guardia.')).toBeInTheDocument();
+    expect(screen.getByText('Respuesta abierta')).toBeInTheDocument();
+    expect(screen.getByText('Alta')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /editar preguntas|eliminar guardia|enviar/i })).not.toBeInTheDocument();
+    expect(leer).toHaveBeenCalledWith('tenant-real', 'native-1');
   });
 
   it('renderiza explorador de Drive y permite importar, clasificar y aprobar un recurso en un paso', async () => {

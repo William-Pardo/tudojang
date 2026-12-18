@@ -340,7 +340,7 @@ describe('CentroEstudios', () => {
     expect(screen.getByText(/vista previa del recurso/i)).toBeInTheDocument();
   });
 
-  it('refleja en la tarjeta el progreso local guardado al cerrar un quiz aprobado', async () => {
+  it('does not open a raw quiz for an assistant without an explicit preview', async () => {
     const user = userEvent.setup();
     mockObtenerAsignaciones.mockResolvedValue({
       asignaciones: [
@@ -363,16 +363,9 @@ describe('CentroEstudios', () => {
     });
 
     await user.click(screen.getByRole('button', { name: /abrir material/i }));
-    await user.click(screen.getByLabelText(/saludar, escuchar instrucciones/i));
-    await user.click(screen.getByRole('button', { name: /enviar respuestas/i }));
-    await user.click(screen.getByLabelText(/cerrar material/i));
-
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    });
-
-    expect(screen.getAllByText('100%').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText('Completado')).toBeInTheDocument();
+    expect(await screen.findByText(/no se pudo cargar el material/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/saludar, escuchar instrucciones/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /enviar respuestas/i })).not.toBeInTheDocument();
   });
 
   it('usa encabezado responsivo y contenedores min-w-0 para evitar desbordamiento en mobile', async () => {
