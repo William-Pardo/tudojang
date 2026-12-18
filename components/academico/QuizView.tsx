@@ -5,7 +5,7 @@ import { progresoRepository, type FirestoreProgressRepository, type ProgresoRepo
 import { isFirebaseConfigured } from '../../firebase/config';
 import { quizEvaluationService, type QuizAttemptResult, type SubmitQuizAttemptInput } from '../../servicios/academico/quizEvaluationService';
 
-const QUIZ_PASS_THRESHOLD = 70;
+import { QUIZ_PASS_THRESHOLD, porcentajeQuiz } from '../../models/academico/quiz';
 const NO_QUESTIONS: PreguntaQuizNativaEstudiante[] = [];
 
 // Re-exportado por compatibilidad -- la definición canónica vive en models/academico/quiz.ts
@@ -121,7 +121,7 @@ const QuizSession: React.FC<QuizViewProps> = ({
   const pendiente = intento?.pendingGrading === true;
   const resultadoServidor = React.useMemo<ResultadoQuiz | null>(() => {
     if (!intento || pendiente) return null;
-    const puntaje = intento.maxScore > 0 ? Math.round(100 * intento.score / intento.maxScore) : 0;
+    const puntaje = porcentajeQuiz(intento.score, intento.maxScore);
     const aprobado = puntaje >= QUIZ_PASS_THRESHOLD;
     return { puntaje, aprobado, totalPreguntas, intentosUsados, estadoPostQuiz: aprobado ? 'aprobado' : 'requiere_refuerzo' };
   }, [intento, pendiente, totalPreguntas, intentosUsados]);

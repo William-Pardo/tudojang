@@ -1,3 +1,4 @@
+import { quizEvaluationService } from '../servicios/academico/quizEvaluationService';
 /**
  * PRUEBAS DE INTEGRACION — Centro de Estudios, cadena del consultor (Tutor / Estudiante).
  *
@@ -266,6 +267,35 @@ describe('Integracion: Estudiante -> resolucion por correo propio -> sus materia
     render(<CentroEstudios />);
     expect(await screen.findByText('Quiz de la ficha activa')).toBeInTheDocument();
   });
+  it('recupera la nota del quiz desde el servidor y omite la jornada sin permiso', async () => {
+    sembrarEstudiante('vigente', { correo: 'quiz@example.test', estadoMatricula: 'activo' });
+    sembrarAsignacion('qa', { titulo: 'Quiz aprobado QA', uso: 'evaluacion' });
+    sembrarAsignacion('otra', { titulo: 'Otro grupo QA', uso: 'evaluacion' });
+    loguearComo(RolUsuario.Estudiante, 'quiz@example.test', 'uid-quiz');
+    const leer = jest.spyOn(quizEvaluationService, 'getAttemptState').mockImplementation(async scope => {
+      if (scope.assignmentId === 'otra') throw { code: 'functions/permission-denied' };
+      return { attemptsUsed: 1, attempt: { assignmentId: 'qa', attemptId: 'uno', score: 1, maxScore: 1, status: 'auto_graded', pendingGrading: false } };
+    });
+    render(<CentroEstudios />);
+    const tarjeta = (await screen.findByText('Quiz aprobado QA')).closest('article');
+    await waitFor(() => expect(tarjeta).toHaveTextContent('100%'));
+    expect(leer).toHaveBeenCalledWith({ tenantId: TENANT, studentId: 'vigente', quizId: 'recurso-qa', assignmentId: 'qa' });
+    await waitFor(() => expect(screen.queryByText('Otro grupo QA')).not.toBeInTheDocument());
+  });
+
+  it('no presenta una nota de cero mientras falta la revisión manual', async () => {
+    sembrarEstudiante('vigente', { correo: 'quiz@example.test', estadoMatricula: 'activo' });
+    sembrarAsignacion('manual', { titulo: 'Quiz pendiente QA', uso: 'evaluacion' });
+    loguearComo(RolUsuario.Estudiante, 'quiz@example.test', 'uid-quiz');
+    jest.spyOn(quizEvaluationService, 'getAttemptState').mockResolvedValue({
+      attemptsUsed: 1, attempt: { assignmentId: 'manual', attemptId: 'uno', score: 0, maxScore: 4, status: 'pending', pendingGrading: true },
+    });
+    render(<CentroEstudios />);
+    const tarjeta = (await screen.findByText('Quiz pendiente QA')).closest('article');
+    expect(tarjeta).toHaveTextContent('Por calificar');
+    expect(tarjeta).not.toHaveTextContent('0%');
+  });
+
   it('un estudiante no ve el material de otro estudiante del mismo tenant', async () => {
     sembrarEstudiante('est-sofia', {
       nombres: 'Sofia',
