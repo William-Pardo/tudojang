@@ -119,8 +119,13 @@ const CentroEstudios: React.FC = () => {
           const esTutor = usuario.rol === RolUsuario.Tutor;
           const estudiantesResueltos = await resolveStudentsForConsultor(usuario.tenantId, usuario.email, esTutor);
           if (estudiantesResueltos.length > 0) {
-            estudianteIdParaQuery = estudiantesResueltos[0].id;
-            estudianteNombreDisplay = `${estudiantesResueltos[0].nombres} ${estudiantesResueltos[0].apellidos}`;
+            // El mismo correo puede conservar una ficha anterior sin matrícula.
+            // Los quizzes requieren la ficha activa. El tutor conserva su selección habitual.
+            const estudiante = esTutor
+              ? estudiantesResueltos[0]
+              : estudiantesResueltos.find(e => e.estadoMatricula === 'activo') ?? estudiantesResueltos[0];
+            estudianteIdParaQuery = estudiante.id;
+            estudianteNombreDisplay = `${estudiante.nombres} ${estudiante.apellidos}`;
             setEstudianteResueltoId(estudianteIdParaQuery);
             setEstudianteResueltoNombre(estudianteNombreDisplay);
           } else {
