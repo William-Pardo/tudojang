@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import QuizEditorModal from './QuizEditorModal';
 import type { PreguntaQuiz } from '../../models/academico/quiz';
+import { quizEvaluationService } from '../../servicios/academico/quizEvaluationService';
 
 const mockMostrarNotificacion = jest.fn();
 jest.mock('../../context/NotificacionContext', () => ({
@@ -177,5 +178,42 @@ describe('QuizEditorModal', () => {
 
     expect(onCerrar).toHaveBeenCalledTimes(1);
     expect(quizService.guardarQuiz).not.toHaveBeenCalled();
+  });
+
+  it('publica un quiz nativo con preguntas abiertas sin tocar el editor legado', async () => {
+    const user = userEvent.setup();
+    const onPublicado = jest.fn();
+    const publishQuiz = jest.spyOn(quizEvaluationService, 'publishQuiz').mockResolvedValue({
+      recurso: {
+        id: 'native-1', tenantId: 'tenant-1', origen: 'nativo', nombre: 'Técnicas', tituloVisible: 'Técnicas',
+        ficha: { tipo: 'quiz', disciplina: 'Taekwondo', usos: ['evaluacion'] }, estado: 'aprobado',
+        creadoPorUid: 'admin-1', aprobadoPorUid: 'admin-1', creadoEn: '2026-12-17',
+        aprobadoEn: '2026-12-17', actualizadoEn: '2026-12-17',
+      },
+    });
+
+    render(
+      <QuizEditorModal
+        tenantId="tenant-1"
+        tituloRecurso="Crear quiz"
+        usuarioId="admin-1"
+        onCerrar={jest.fn()}
+        onPublicado={onPublicado}
+      />
+    );
+
+    await user.type(screen.getByLabelText('Título del quiz'), 'Técnicas');
+    await user.selectOptions(screen.getByLabelText('Tipo de pregunta 1'), 'open-ended');
+    await user.type(screen.getByLabelText(/^pregunta 1$/i), 'Explica la guardia.');
+    await user.clear(screen.getByLabelText('Puntos de la pregunta 1'));
+    await user.type(screen.getByLabelText('Puntos de la pregunta 1'), '5');
+    await user.click(screen.getByRole('button', { name: 'Publicar quiz' }));
+
+    await waitFor(() => expect(publishQuiz).toHaveBeenCalledWith({
+      tenantId: 'tenant-1',
+      title: 'Técnicas',
+      questions: [expect.objectContaining({ type: 'open-ended', enunciado: 'Explica la guardia.', points: 5 })],
+    }));
+    expect(onPublicado).toHaveBeenCalledWith(expect.objectContaining({ id: 'native-1' }));
   });
 });

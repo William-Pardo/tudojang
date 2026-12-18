@@ -81,6 +81,9 @@ export interface RecursoAcademico {
   /** Tenant al que pertenece el recurso. */
   tenantId: string;
 
+  /** Omitted on legacy Drive resources. */
+  origen?: 'drive';
+
   // ---- Referencia al archivo en Drive ----
 
   /** Proveedor de almacenamiento. Actualmente solo 'google_drive'. */
@@ -184,3 +187,16 @@ export interface RecursoAcademico {
   /** Fecha de aprobación del recurso (ISO 8601). */
   aprobadoEn?: string;
 }
+
+/** Published quiz metadata; its question bank is stored separately. */
+export interface RecursoQuizNativo extends Pick<RecursoAcademico,
+  'id' | 'tenantId' | 'nombre' | 'creadoPorUid' | 'creadoEn' | 'actualizadoEn'> {
+  origen: 'nativo';
+  tituloVisible: string;
+  ficha: FichaAcademica & { tipo: 'quiz' };
+  estado: 'aprobado';
+  aprobadoPorUid: string;
+  aprobadoEn: string;
+}
+
+export type RecursoBiblioteca = RecursoAcademico | RecursoQuizNativo;

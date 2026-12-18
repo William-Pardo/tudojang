@@ -16,7 +16,8 @@ import {
   Firestore
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from '../../firebase/config';
-import { RecursoAcademico, FichaAcademica } from '../../models/academico/recurso';
+import { RecursoAcademico, FichaAcademica, RecursoBiblioteca } from '../../models/academico/recurso';
+import { NATIVE_QUIZ_SCHEMA_VERSION, type QuizRecursoNativo } from '../../models/academico/quiz';
 import { parsearYoutubeVideoId } from '../../utils/academico/youtubeUrl';
 
 export interface BibliotecaServiceDeps {
@@ -325,7 +326,9 @@ export const crearBibliotecaService = (deps: BibliotecaServiceDeps = {}) => {
     });
   };
 
-  const listarRecursosAprobados = async (tenantId: string): Promise<RecursoAcademico[]> => {
+  function listarRecursosAprobados(tenantId: string): Promise<RecursoAcademico[]>;
+  function listarRecursosAprobados(tenantId: string, incluirNativos: true): Promise<RecursoBiblioteca[]>;
+  async function listarRecursosAprobados(tenantId: string, incluirNativos = false): Promise<RecursoBiblioteca[]> {
     if (!checkConfigured()) {
       return mockRecursos.filter((recurso) => (
         recurso.tenantId === tenantId
@@ -338,9 +341,17 @@ export const crearBibliotecaService = (deps: BibliotecaServiceDeps = {}) => {
     const snap = await getDocs(consulta);
 
     return snap.docs.map((item) => ({
-      id: item.id,
       ...item.data(),
-    } as RecursoAcademico));
+      id: item.id,
+    } as RecursoBiblioteca)).filter((recurso) => incluirNativos || recurso.origen !== 'nativo');
+  }
+
+  const obtenerPreguntasPreviewQuizNativo = async (tenantId: string, recursoId: string) => {
+    if (!checkConfigured()) return [];
+    const snap = await getDoc(doc(getDatabase(), 'tenants', tenantId, 'quizzes', recursoId));
+    const banco = snap.data() as QuizRecursoNativo | undefined;
+    return banco?.schemaVersion === NATIVE_QUIZ_SCHEMA_VERSION && banco.tenantId === tenantId
+      && banco.recursoId === recursoId && Array.isArray(banco.preguntas) ? banco.preguntas : [];
   };
 
   /**
@@ -443,6 +454,7 @@ export const crearBibliotecaService = (deps: BibliotecaServiceDeps = {}) => {
     approveRecurso,
     archiveRecurso,
     listarRecursosAprobados,
+    obtenerPreguntasPreviewQuizNativo,
     crearRecursoVideoDirecto,
     eliminarRecurso,
   };
