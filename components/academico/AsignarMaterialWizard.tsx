@@ -1,7 +1,7 @@
 import React from 'react';
 import { GradoTKD } from '../../tipos';
 import type { MomentoAsignacion } from '../../models/academico';
-import type { RecursoAcademico } from '../../models/academico/recurso';
+import type { RecursoAcademico, RecursoBiblioteca } from '../../models/academico/recurso';
 import { IconoAprobar, IconoCerrar, IconoContrato, IconoFirma, IconoImagen, IconoVideo, IconoVideoMas } from '../Iconos';
 import ModalClasificarVideo, { type DatosVideoDirecto } from './ModalClasificarVideo';
 import { bibliotecaService as defaultBibliotecaService } from '../../servicios/academico/bibliotecaService';
@@ -29,7 +29,7 @@ export interface AsignacionDraft {
 interface AsignarMaterialWizardProps {
   modo: 'crear' | 'editar';
   /** Ya excluidos (duplicados de la clase activa) y priorizados por tags por el padre. */
-  materialesDisponibles: RecursoAcademico[];
+  materialesDisponibles: RecursoBiblioteca[];
   tagsPrograma: string[];
   gruposObjetivo: string[];
   draftInicial: AsignacionDraft | null;
@@ -87,19 +87,19 @@ const normalizarTag = (tag: string) => tag.trim().toLowerCase();
  * `coincideTagsConPrograma` de AsignacionesView.tsx; se reimplementa aqui
  * porque ese helper no esta exportado y este componente debe ser autonomo.
  */
-function contarTagsCoincidentes(recurso: RecursoAcademico, tagsPrograma: string[]): number {
+function contarTagsCoincidentes(recurso: RecursoBiblioteca, tagsPrograma: string[]): number {
   if (tagsPrograma.length === 0) return 0;
   const tagsProgramaNormalizados = tagsPrograma.map(normalizarTag);
   return (recurso.ficha?.tags ?? []).filter((tag) => tagsProgramaNormalizados.includes(normalizarTag(tag))).length;
 }
 
 // Misma cadena de respaldo que usa AsignacionesView.tsx (tituloVisible || nombre).
-function tituloRecurso(recurso: RecursoAcademico): string {
+function tituloRecurso(recurso: RecursoBiblioteca): string {
   return recurso.tituloVisible || recurso.nombre;
 }
 
 interface IconoTipoRecursoProps {
-  recurso?: RecursoAcademico | null;
+  recurso?: RecursoBiblioteca | null;
   mimeType?: string;
   className?: string;
 }
@@ -108,8 +108,8 @@ const IconoTipoRecurso: React.FC<IconoTipoRecursoProps> = ({ recurso, mimeType =
   const tipo = resolverTipoMaterial(
     recurso
       ? {
-          mimeType: recurso.mimeType,
-          youtubeVideoId: recurso.youtubeVideoId,
+          mimeType: recurso.origen === 'nativo' ? 'application/x-quiz' : recurso.mimeType,
+          youtubeVideoId: recurso.origen === 'nativo' ? undefined : recurso.youtubeVideoId,
           tipoRecurso: recurso.ficha?.tipo,
           titulo: recurso.tituloVisible || recurso.nombre,
         }
@@ -161,7 +161,7 @@ const StepBar: React.FC<{ paso: PasoAsistente }> = ({ paso }) => (
 
 interface Step1Props {
   draft: AsignacionDraft;
-  materialesDisponibles: RecursoAcademico[];
+  materialesDisponibles: RecursoBiblioteca[];
   tagsPrograma: string[];
   onActualizar: (cambios: Partial<AsignacionDraft>) => void;
   onContinuar: () => void;
@@ -247,7 +247,7 @@ const Step1: React.FC<Step1Props> = ({ draft, materialesDisponibles, tagsProgram
                   : 'border-gray-200 bg-white hover:bg-gray-50 dark:bg-gray-900 dark:hover:bg-white/5'
               }`}
             >
-              <IconoTipoRecurso recurso={recurso} mimeType={recurso.mimeType} />
+              <IconoTipoRecurso recurso={recurso} mimeType={recurso.origen === 'nativo' ? 'application/x-quiz' : recurso.mimeType} />
               <span className="flex-1 truncate text-sm font-medium text-tkd-dark dark:text-white">{tituloRecurso(recurso)}</span>
               {coincidencias > 0 && (
                 <span className="shrink-0 rounded-full bg-tkd-blue/10 px-2 py-0.5 text-[10px] font-black text-tkd-blue">
@@ -552,7 +552,7 @@ const AsignarMaterialWizard: React.FC<AsignarMaterialWizardProps> = ({
   tenantId = 'tenant-demo',
   usuarioId = 'admin-demo',
 }) => {
-  const [materialesLocales, setMaterialesLocales] = React.useState<RecursoAcademico[]>(materialesDisponibles);
+  const [materialesLocales, setMaterialesLocales] = React.useState<RecursoBiblioteca[]>(materialesDisponibles);
   const [modalVideoAbierto, setModalVideoAbierto] = React.useState(false);
 
   React.useEffect(() => {
@@ -616,7 +616,7 @@ const AsignarMaterialWizard: React.FC<AsignarMaterialWizardProps> = ({
 
   const recursoSeleccionado = materialesLocales.find((recurso) => recurso.id === draft.recursoId);
   const materialChip: MaterialChip | null = recursoSeleccionado
-    ? { titulo: tituloRecurso(recursoSeleccionado), mimeType: recursoSeleccionado.mimeType }
+    ? { titulo: tituloRecurso(recursoSeleccionado), mimeType: recursoSeleccionado.origen === 'nativo' ? 'application/x-quiz' : recursoSeleccionado.mimeType }
     // En modo 'editar' el material puede no estar en materialesDisponibles:
     // el padre lo excluye como "ya asignado a esta clase" (es un duplicado de
     // si mismo). Se muestra un chip generico en vez de dejar el hueco vacio.

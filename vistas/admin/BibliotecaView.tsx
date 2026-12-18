@@ -1,11 +1,12 @@
 import React from 'react';
-import type { FichaAcademica, RecursoAcademico } from '../../models/academico/recurso';
+import type { FichaAcademica, RecursoAcademico, RecursoBiblioteca, RecursoQuizNativo } from '../../models/academico/recurso';
 import type { TipoRecurso } from '../../models/academico';
 import type { AsignacionCentroEstudios } from '../../models/academico/asignacionService.types';
 import { bibliotecaService as defaultBibliotecaService } from '../../servicios/academico/bibliotecaService';
 import { driveService as defaultDriveService, type DriveFile } from '../../services/storage/driveService';
 import { useNotificacion } from '../../context/NotificacionContext';
 import { parsearYoutubeVideoId } from '../../utils/academico/youtubeUrl';
+import { nativeQuizAuthoringEnabled, type PreguntaQuizNativa } from '../../models/academico/quiz';
 import QuizEditorModal from '../../components/academico/QuizEditorModal';
 import MaterialPreviewModal from '../../components/academico/MaterialPreviewModal';
 import ReporteVisualizacionVideo from '../../components/academico/ReporteVisualizacionVideo';
@@ -55,6 +56,63 @@ function construirAsignacionPreview(recurso: RecursoAcademico): AsignacionCentro
     porcentajeProgreso: 0,
     urgencia: 'sin_fecha',
   };
+}
+
+function VistaPreviaQuizNativo({ recurso, leer, onCerrar }: {
+  recurso: RecursoQuizNativo;
+  leer: typeof defaultBibliotecaService.obtenerPreguntasPreviewQuizNativo;
+  onCerrar: () => void;
+}) {
+  const dialogRef = React.useRef<HTMLDivElement>(null);
+  const previousFocus = React.useRef<HTMLElement | null>(null);
+  const [preguntas, setPreguntas] = React.useState<PreguntaQuizNativa[] | null>(null);
+  const [error, setError] = React.useState(false);
+  React.useEffect(() => {
+    let activo = true;
+    leer(recurso.tenantId, recurso.id)
+      .then((resultado) => { if (activo) setPreguntas(resultado); })
+      .catch(() => { if (activo) setError(true); });
+    return () => { activo = false; };
+  }, [leer, recurso.id, recurso.tenantId]);
+
+  React.useEffect(() => {
+    previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    const focusable = () => dialog?.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+    focusable()?.[0]?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); onCerrar(); return; }
+      if (event.key !== 'Tab') return;
+      const items = focusable();
+      if (!items?.length) { event.preventDefault(); dialog?.focus(); return; }
+      const first = items[0]; const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => { document.removeEventListener('keydown', onKeyDown); previousFocus.current?.focus(); };
+  }, [onCerrar]);
+
+
+  return (
+    <div ref={dialogRef} role="dialog" tabIndex={-1} aria-modal="true" aria-label={recurso.tituloVisible}
+      className="fixed inset-0 z-[130] flex items-start justify-center overflow-y-auto bg-black/40 p-8">
+      <div className="w-full max-w-2xl rounded-2xl bg-white p-6 dark:bg-gray-900">
+        <h3>{recurso.tituloVisible}</h3>
+        {error ? <p role="alert">No se pudo cargar el quiz.</p>
+          : preguntas === null ? <p role="status">Cargando preguntas…</p>
+          : preguntas.length === 0 ? <p>No hay preguntas publicadas.</p>
+          : <ol className="list-decimal space-y-3 p-5">{preguntas.map((pregunta) => (
+            <li key={pregunta.id}>
+              <p>{pregunta.enunciado}</p>
+              {pregunta.type === 'open-ended' ? <p>Respuesta abierta</p>
+                : <ul className="list-disc pl-5">{pregunta.opciones.map((opcion) => <li key={opcion}>{opcion}</li>)}</ul>}
+            </li>
+          ))}</ol>}
+        <button type="button" onClick={onCerrar}>Cerrar</button>
+      </div>
+    </div>
+  );
 }
 
 const TIPOS_RECURSO: TipoRecurso[] = ['pdf', 'video', 'imagen', 'presentacion', 'enlace', 'quiz', 'actividad_practica'];
@@ -137,6 +195,7 @@ interface BibliotecaViewProps {
     | 'approveRecurso'
     | 'archiveRecurso'
     | 'listarRecursosAprobados'
+    | 'obtenerPreguntasPreviewQuizNativo'
     | 'crearRecursoVideoDirecto'
     | 'eliminarRecurso'
   >;
@@ -266,7 +325,11 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
   embedded = false,
 }) => {
   const { mostrarNotificacion } = useNotificacion();
-  const [recursos, setRecursos] = React.useState<RecursoAcademico[]>([]);
+  const [recursos, setRecursos] = React.useState<RecursoBiblioteca[]>([]);
+  const [creandoQuiz, setCreandoQuiz] = React.useState(false);
+  const creacionQuizNativaHabilitada = nativeQuizAuthoringEnabled({
+    VITE_NATIVE_QUIZ_AUTHORING: process.env.VITE_NATIVE_QUIZ_AUTHORING,
+  });
 
   const [recursoSeleccionadoId, setRecursoSeleccionadoId] = React.useState('');
   const [disciplina, setDisciplina] = React.useState('Taekwondo');
@@ -295,7 +358,7 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
   const [errorYoutubeUrl, setErrorYoutubeUrl] = React.useState('');
   const [modalClasificacionAbierto, setModalClasificacionAbierto] = React.useState(false);
   const [recursoQuizEnEdicion, setRecursoQuizEnEdicion] = React.useState<RecursoAcademico | null>(null);
-  const [recursoEnVistaPrevia, setRecursoEnVistaPrevia] = React.useState<RecursoAcademico | null>(null);
+  const [recursoEnVistaPrevia, setRecursoEnVistaPrevia] = React.useState<RecursoBiblioteca | null>(null);
   // Paso 7: reporte de visualización de video para staff -- solo aplica a recursos de
   // video con youtubeVideoId (los que usan el proxy de Drive no tienen tracking real).
   const [recursoReporteVisualizacion, setRecursoReporteVisualizacion] = React.useState<RecursoAcademico | null>(null);
@@ -303,7 +366,8 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
   const carpetaListadaRef = React.useRef('');
   const selectorAutoAbiertoRef = React.useRef('');
 
-  const recursoSeleccionado = recursos.find((recurso) => recurso.id === recursoSeleccionadoId) ?? recursos[0];
+  const recursosDrive = recursos.filter((recurso) => recurso.origen !== 'nativo');
+  const recursoSeleccionado = recursosDrive.find((recurso) => recurso.id === recursoSeleccionadoId) ?? recursosDrive[0];
   const driveConectado = estadoDrive === 'conectado';
   const carpetaSeleccionada = Boolean(folderId);
   const archivosVisibles = driveConectado ? archivosDrive : [];
@@ -316,8 +380,8 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
   const recursosAprobadosCount = recursosAprobadosLista.length;
   const archivosDriveIds = React.useMemo(() => new Set(archivosDrive.map((archivo) => archivo.id)), [archivosDrive]);
   const recursosDirectos = React.useMemo(
-    () => recursos.filter((r) => r.estado === 'aprobado' && r.externalFileId?.startsWith('video-')),
-    [recursos]
+    () => recursos.filter((r) => r.estado === 'aprobado' && (r.origen === 'nativo' ? creacionQuizNativaHabilitada : r.externalFileId?.startsWith('video-'))),
+    [recursos, creacionQuizNativaHabilitada]
   );
   const redirectUri = React.useMemo(
     () => `${window.location.origin}${window.location.pathname}`,
@@ -333,18 +397,22 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
     });
   }, [archivosDrive.length, carpetaSeleccionada, driveConectado, onFlujoEstadoChange, recursosAprobadosCount]);
 
-  const fusionarRecursosLocales = React.useCallback((nuevosRecursos: RecursoAcademico[]) => {
+  const fusionarRecursosLocales = React.useCallback((nuevosRecursos: RecursoBiblioteca[]) => {
     if (nuevosRecursos.length === 0) return;
     setRecursos((actuales) => {
       const fusionados = [...actuales];
       nuevosRecursos.forEach((nuevo) => {
         const indiceExistente = fusionados.findIndex((actual) => (
           actual.id === nuevo.id
-          || actual.externalFileId === nuevo.externalFileId
-          || normalizarNombreBiblioteca(actual.nombre) === normalizarNombreBiblioteca(nuevo.nombre)
+          || (actual.origen !== 'nativo' && nuevo.origen !== 'nativo' && (
+            (nuevo.externalFileId && actual.externalFileId === nuevo.externalFileId)
+            || normalizarNombreBiblioteca(actual.nombre) === normalizarNombreBiblioteca(nuevo.nombre)
+          ))
         ));
         if (indiceExistente >= 0) {
-          fusionados[indiceExistente] = { ...fusionados[indiceExistente], ...nuevo };
+          const anterior = fusionados[indiceExistente];
+          fusionados[indiceExistente] = anterior.origen !== 'nativo' && nuevo.origen !== 'nativo'
+            ? { ...anterior, ...nuevo } : nuevo;
         } else {
           fusionados.push(nuevo);
         }
@@ -357,10 +425,13 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
     let activo = true;
     if (!bibliotecaService?.listarRecursosAprobados) return undefined;
 
-    bibliotecaService.listarRecursosAprobados(tenantId)
+    const aprobados = creacionQuizNativaHabilitada
+      ? bibliotecaService.listarRecursosAprobados(tenantId, true)
+      : bibliotecaService.listarRecursosAprobados(tenantId);
+    aprobados
       .then((recursosAprobadosTenant) => {
         if (!activo) return;
-        fusionarRecursosLocales(recursosAprobadosTenant);
+        fusionarRecursosLocales(recursosAprobadosTenant.filter((recurso) => creacionQuizNativaHabilitada || recurso.origen !== 'nativo'));
       })
       .catch(() => {
         // La biblioteca aprobada se sincroniza de forma progresiva; no bloquea Drive.
@@ -369,7 +440,7 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
     return () => {
       activo = false;
     };
-  }, [bibliotecaService, fusionarRecursosLocales, tenantId]);
+  }, [bibliotecaService, creacionQuizNativaHabilitada, fusionarRecursosLocales, tenantId]);
 
   React.useEffect(() => {
     if (!recursoSeleccionado) {
@@ -543,7 +614,7 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
   }, [connectionId, driveConectado, folderId, selectorCarpetasAbierto, selectorCargando, tenantId]);
 
   const obtenerRecursoLocalPorArchivo = (archivo: ArchivoExploradorDrive): RecursoAcademico | undefined => (
-    recursos.find((recurso) => (
+    recursosDrive.find((recurso) => (
       recurso.externalFileId === archivo.id
       || normalizarNombreBiblioteca(recurso.nombre) === normalizarNombreBiblioteca(archivo.nombre)
     ))
@@ -652,7 +723,7 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
 
   const sincronizarEstadosFuenteConArchivos = (archivos: ArchivoExploradorDrive[]) => {
     const idsVisibles = new Set(archivos.map((archivo) => archivo.id));
-    setRecursos((actuales) => actuales.map((recurso) => ({
+    setRecursos((actuales) => actuales.map((recurso) => recurso.origen === 'nativo' ? recurso : ({
       ...recurso,
       fuenteDriveEstado: idsVisibles.has(recurso.externalFileId) ? 'verificada' : 'fuera_carpeta_activa',
       ultimaVerificacionDrive: idsVisibles.has(recurso.externalFileId)
@@ -853,7 +924,7 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
       }
       await bibliotecaService.approveRecurso(tenantId, recursoSeleccionado.id, usuarioId);
       setRecursos((actuales) => actuales.map((recurso) => (
-        recurso.id === recursoSeleccionado.id
+        recurso.origen !== 'nativo' && recurso.id === recursoSeleccionado.id
           ? {
             ...recurso,
             ficha,
@@ -1182,6 +1253,14 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
                   {driveConectado ? 'Sin carpeta seleccionada' : 'Drive no conectado'}
                 </p>
               )}
+              {creacionQuizNativaHabilitada && (
+                <button type="button" onClick={() => setCreandoQuiz(true)} aria-label="Crear quiz" title="Crear quiz"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tkd-blue text-white">
+                  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <path d="M8 4h8l3 3v13H5V4h3zm1 7 2 2 4-4M9 17h6" />
+                  </svg>
+                </button>
+              )}
               <div className="relative group shrink-0">
                 <button
                   type="button"
@@ -1342,14 +1421,15 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
               >
                 <div className="flex min-w-0 flex-1 items-start sm:items-center gap-3">
                   <span className={claseIconoDocumentoCentroEstudios}>
-                    <IconoRecursoBiblioteca mimeType={recurso.mimeType} className="h-4 w-4" />
+                    {recurso.origen === 'nativo' ? <IconoQuiz className="h-4 w-4" />
+                      : <IconoRecursoBiblioteca mimeType={recurso.mimeType} className="h-4 w-4" />}
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-medium text-tkd-dark dark:text-white">
                       {recurso.tituloVisible || recurso.nombre}
                     </p>
                     <p className="truncate text-[11px] font-normal text-gray-400">
-                      Video · Enlace directo · ✓ aprobado
+                      {recurso.origen === 'nativo' ? 'Quiz · Sin archivo · ✓ aprobado' : 'Video · Enlace directo · ✓ aprobado'}
                     </p>
                     {recurso.ficha?.tags && recurso.ficha.tags.length > 0 && (
                       <span className="mt-1 flex flex-wrap gap-1">
@@ -1375,7 +1455,7 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
                   >
                     <IconoOjoAbierto className="h-4 w-4" />
                   </button>
-                  {recurso.youtubeVideoId && (
+                  {recurso.origen !== 'nativo' && recurso.youtubeVideoId && (
                     <button
                       type="button"
                       onClick={() => setRecursoReporteVisualizacion(recurso)}
@@ -1386,7 +1466,7 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
                       <IconoAnalisis className="h-4 w-4" />
                     </button>
                   )}
-                  <button
+                  {recurso.origen !== 'nativo' && <button
                     type="button"
                     onClick={() => void eliminarRecursoDirecto(recurso)}
                     aria-label={`Eliminar ${recurso.nombre}`}
@@ -1394,7 +1474,7 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
                     className={claseBotonIconoDocumentoCentroEstudios}
                   >
                     <IconoEliminar className="h-4 w-4" />
-                  </button>
+                  </button>}
                 </div>
               </div>
             ))}
@@ -1569,7 +1649,24 @@ const BibliotecaView: React.FC<BibliotecaViewProps> = ({
         />
       )}
 
-      {recursoEnVistaPrevia && (
+      {creacionQuizNativaHabilitada && creandoQuiz && (
+        <QuizEditorModal
+          tenantId={tenantId}
+          tituloRecurso="Crear quiz"
+          usuarioId={usuarioId}
+          onCerrar={() => setCreandoQuiz(false)}
+          onPublicado={(recurso) => {
+            fusionarRecursosLocales([recurso]);
+            onRecursoAprobado?.();
+          }}
+        />
+      )}
+
+      {recursoEnVistaPrevia?.origen === 'nativo' && creacionQuizNativaHabilitada && (
+        <VistaPreviaQuizNativo key={recursoEnVistaPrevia.id} recurso={recursoEnVistaPrevia}
+          leer={bibliotecaService.obtenerPreguntasPreviewQuizNativo} onCerrar={() => setRecursoEnVistaPrevia(null)} />
+      )}
+      {recursoEnVistaPrevia && recursoEnVistaPrevia.origen !== 'nativo' && (
         <MaterialPreviewModal
           asignacion={construirAsignacionPreview(recursoEnVistaPrevia)}
           onCerrar={() => setRecursoEnVistaPrevia(null)}
