@@ -1,6 +1,7 @@
 import React from 'react';
 import type { AsignacionCentroEstudios } from '../../models/academico/asignacionService.types';
 import { IconoAgenda, IconoCertificado } from '../Iconos';
+import { resolverTipoMaterial } from '../../utils/academico/resolverTipoMaterial';
 import { driveService } from '../../services/storage/driveService';
 
 export type EstadoVisualAsignacion = 'disponible' | 'iniciado' | 'completado';
@@ -35,6 +36,10 @@ interface AsignacionCardProps {
 
 const AsignacionCard: React.FC<AsignacionCardProps> = ({ asignacion, estado, onAbrirMaterial }) => {
   const visual = estadoVisual[estado || mapearEstadoVisual(asignacion)];
+  const estadoQuiz = resolverTipoMaterial(asignacion) === 'quiz' ? asignacion.estadoProgreso : undefined;
+  const pendiente = estadoQuiz === 'pendiente_revision';
+  const sinDatos = estadoQuiz === 'bloqueado';
+  const calificado = estadoQuiz === 'aprobado' || estadoQuiz === 'requiere_refuerzo';
   const progreso = asignacion.porcentajeProgreso ?? visual.progreso;
 
   return (
@@ -50,7 +55,7 @@ const AsignacionCard: React.FC<AsignacionCardProps> = ({ asignacion, estado, onA
           </div>
         </div>
         <span className={`shrink-0 border px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest ${visual.clase}`}>
-          {visual.etiqueta}
+          {pendiente ? 'En revisión' : estadoQuiz === 'requiere_refuerzo' ? 'Requiere refuerzo' : visual.etiqueta}
         </span>
       </div>
 
@@ -73,12 +78,12 @@ const AsignacionCard: React.FC<AsignacionCardProps> = ({ asignacion, estado, onA
 
       <div className="mt-6">
         <div className="flex justify-between text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2">
-          <span>Progreso</span>
-          <span>{progreso}%</span>
+          <span>{calificado ? 'Puntaje' : 'Progreso'}</span>
+          <span>{pendiente ? 'Por calificar' : sinDatos ? 'Sin datos' : progreso + '%'}</span>
         </div>
-        <div className="h-3 rounded-full bg-gray-100 dark:bg-white/10 overflow-hidden">
+        {!pendiente && !sinDatos && <div className="h-3 rounded-full bg-gray-100 dark:bg-white/10 overflow-hidden">
           <div className="h-full rounded-full bg-tkd-blue transition-all" style={{ width: `${progreso}%` }} />
-        </div>
+        </div>}
       </div>
 
       <button

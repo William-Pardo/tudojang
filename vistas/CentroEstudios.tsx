@@ -18,6 +18,9 @@ import PanelMetricasEstudiantes from '../components/academico/PanelMetricasEstud
 import { db, isFirebaseConfigured } from '../firebase/config';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { resolverTabInicial, sincronizarTabEnUrl } from '../utils/navegacion/resolverTabInicial';
+import { resolverTipoMaterial } from '../utils/academico/resolverTipoMaterial';
+import { quizEvaluationService } from '../servicios/academico/quizEvaluationService';
+import { QUIZ_PASS_THRESHOLD, porcentajeQuiz } from '../models/academico/quiz';
 import { driveService } from '../services/storage/driveService';
 
 type TabGestion = 'flujo' | 'metricas';
@@ -57,7 +60,7 @@ const CentroEstudios: React.FC = () => {
     usuario?.rol === RolUsuario.Admin ||
     usuario?.rol === RolUsuario.SuperAdmin ||
     usuario?.rol === RolUsuario.Editor;
-  const [asignaciones, setAsignaciones] = React.useState<AsignacionCentroEstudios[]>([]);
+  const [materiales, setMateriales] = React.useState<AsignacionCentroEstudios[]>([]);
   const [asignacionAbierta, setAsignacionAbierta] = React.useState<AsignacionCentroEstudios | null>(null);
   const [cargando, setCargando] = React.useState(true);
   const [triggerRecursos, setTriggerRecursos] = React.useState(0);
@@ -146,7 +149,7 @@ const CentroEstudios: React.FC = () => {
           estudianteId: estudianteIdParaQuery,
         });
         if (!activo) return;
-        setAsignaciones(respuesta.asignaciones);
+        setMateriales(respuesta.asignaciones);
       } catch (err) {
         console.error('Error cargando asignaciones:', err);
       } finally {
@@ -163,20 +166,62 @@ const CentroEstudios: React.FC = () => {
     };
   }, [usuario?.id, usuario?.tenantId, usuario?.rol]);
 
+  // El progreso local de los materiales no contiene los intentos evaluados en el servidor.
+  // Al cerrar el visor se prepara una lista nueva y se vuelve a consultar el resultado.
+  const [resultados, setResultados] = React.useState<Record<string, AsignacionCentroEstudios | null>>({});
+  const estudianteQuiz = isFirebaseConfigured && usuario?.rol === RolUsuario.Estudiante
+    ? estudianteResueltoId : null;
+  React.useEffect(() => {
+    let activo = true;
+    setResultados({});
+    if (!estudianteQuiz) return;
+    for (const material of materiales) {
+      const { tenantId, id: assignmentId, recursoId: quizId } = material;
+      if (tenantId !== usuario?.tenantId || !quizId || resolverTipoMaterial(material) !== 'quiz') continue;
+      const actualizar = (valor: AsignacionCentroEstudios | null) => {
+        if (activo) setResultados(prev => ({ ...prev, [assignmentId]: valor }));
+      };
+      quizEvaluationService.getAttemptState({ tenantId, assignmentId, quizId, studentId: estudianteQuiz })
+        .then(({ attempt }) => {
+          if (!attempt) return actualizar({ ...material, estadoProgreso: 'disponible', porcentajeProgreso: 0 });
+          if (attempt.assignmentId !== assignmentId) return actualizar(null);
+          if (attempt.pendingGrading) return actualizar({ ...material, estadoProgreso: 'pendiente_revision' });
+          const porcentajeProgreso = porcentajeQuiz(attempt.score, attempt.maxScore);
+          actualizar({ ...material, porcentajeProgreso,
+            estadoProgreso: porcentajeProgreso >= QUIZ_PASS_THRESHOLD ? 'aprobado' : 'requiere_refuerzo' });
+        })
+        .catch(error => {
+          if (error?.code === 'functions/permission-denied') actualizar(null);
+          else actualizar({ ...material, estadoProgreso: 'bloqueado' });
+        });
+    }
+    return () => { activo = false; };
+  }, [materiales, estudianteQuiz, usuario?.tenantId]);
+
+  const asignaciones = React.useMemo(() => materiales.flatMap(material => {
+    if (!estudianteQuiz || !material.recursoId || resolverTipoMaterial(material) !== 'quiz') return [material];
+    const resultado = resultados[material.id];
+    return resultado ? [resultado] : [];
+  }), [materiales, resultados, estudianteQuiz]);
+
+  const esperandoQuizzes = estudianteQuiz && materiales.some(m =>
+    m.tenantId === usuario?.tenantId && m.recursoId && resolverTipoMaterial(m) === 'quiz' && resultados[m.id] === undefined
+  );
+
   // Precarga inteligente en segundo plano para abrir los materiales al instante
   React.useEffect(() => {
-    if (!asignaciones.length) return;
-    const candidatas = asignaciones.slice(0, 4);
+    if (!materiales.length) return;
+    const candidatas = materiales.slice(0, 4);
     candidatas.forEach((asig) => {
       if (asig.externalFileId && asig.uso !== 'evaluacion' && !asig.youtubeVideoId) {
         driveService.precargarMaterial(asig.tenantId, asig.id, asig.externalFileId, asig.tipoRecurso).catch(() => {});
       }
     });
-  }, [asignaciones]);
+  }, [materiales]);
 
   const cerrarMaterial = () => {
     setAsignacionAbierta(null);
-    setAsignaciones((actuales) => prepararAsignacionesCentroEstudios(actuales));
+    setMateriales((actuales) => prepararAsignacionesCentroEstudios(actuales));
   };
 
   const metricas: MetricasProgresoAcademico = React.useMemo(
@@ -383,7 +428,7 @@ const CentroEstudios: React.FC = () => {
           </div>
         </div>
 
-        {cargando ? (
+        {cargando || (esperandoQuizzes && !asignaciones.length) ? (
           <div className="rounded-[2rem] border border-gray-100 p-8 text-sm text-gray-400">Cargando Centro de Estudios...</div>
         ) : asignaciones.length === 0 ? (
           <div className="rounded-[2rem] border border-dashed border-gray-200 dark:border-white/10 bg-white dark:bg-gray-900 p-10 text-center">

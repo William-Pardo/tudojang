@@ -165,3 +165,7 @@ export function obtenerOrigenRecurso(
 export function nativeQuizAuthoringEnabled(env: Record<string, string | undefined> = {}): boolean {
   return env.VITE_NATIVE_QUIZ_AUTHORING === 'true';
 }
+
+export const QUIZ_PASS_THRESHOLD = 70;
+export const porcentajeQuiz = (score: number, maxScore: number) =>
+  maxScore > 0 ? Math.round(100 * score / maxScore) : 0;
